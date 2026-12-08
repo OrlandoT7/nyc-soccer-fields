@@ -31,13 +31,13 @@ class Pending(unittest.TestCase):
             "5": {"in_season": True, "num_pending_permits": 2},
         }}
         self.assertEqual(sorted(pending.unissued(doc, frozenset({"footynyc"}))),
-                         [(2, 985107, False), (4, 9, True), (5, "", False)])
+                         [(2, 985107, False, ""), (4, 9, True, ""), (5, "", False, "")])
 
     def test_home_blocks_carry_the_mark_and_request_number(self):
         a = ts(2026, 12, 12, 13, 0, -5)
         got = pending.blocks("B232-SOCCER-1", [(a, 900001, True), (a + 1800, 900001, True), (a + 3600, 5, False)])
-        self.assertEqual(sorted(got, key=str), sorted([["B232-SOCCER-1", "2026-12-12", 780, 840, 1, 900001],
-                                                       ["B232-SOCCER-1", "2026-12-12", 840, 870, 0, 5]], key=str))
+        self.assertEqual(sorted(got, key=str), sorted([["B232-SOCCER-1", "2026-12-12", 780, 840, 1, 900001, ""],
+                                                       ["B232-SOCCER-1", "2026-12-12", 840, 870, 0, 5, ""]], key=str))
 
     def test_saved_file_keeps_marked_rows_and_home_through(self):
         import tempfile
@@ -54,7 +54,7 @@ class Pending(unittest.TestCase):
     def test_half_hours_merge_into_new_york_blocks(self):
         a = ts(2026, 12, 16, 19, 30, -5)          # Wed 16 Dec 7:30 PM EST
         got = pending.blocks("M038-SOCCER-1", [(a, 985107), (a + 1800, 985107), (a + 3600, 985107)])
-        self.assertEqual(got, [["M038-SOCCER-1", "2026-12-16", 1170, 1260, 0, 985107]])
+        self.assertEqual(got, [["M038-SOCCER-1", "2026-12-16", 1170, 1260, 0, 985107, ""]])
 
     def test_restart_mid_read_resumes_after_the_last_saved_week(self):
         import tempfile
@@ -82,6 +82,20 @@ class Pending(unittest.TestCase):
                 self.assertEqual(asked, weeks)
         finally:
             pending.targets, pending.fetch = saved
+
+    def test_issued_permits_keep_their_youth_adult_type(self):
+        a = ts(2026, 12, 16, 19, 0, -5)
+        doc = {"availability": {
+            str(a): {"in_season": True, "is_issued": True, "permit_number": 1, "permit_type": "Sport - Adult"},
+            str(a + 1800): {"in_season": True, "is_issued": True, "permit_number": 1, "permit_type": "Sport - Adult"},
+            str(a + 3600): {"in_season": True, "is_issued": True, "permit_number": 2, "permit_type": "Sport - Youth"},
+            str(a + 5400): {"in_season": True, "is_issued": True, "permit_number": 3, "permit_type": "Special Event"},
+            str(a + 7200): {"in_season": True, "is_issued": False, "permit_number": 4, "permit_type": "Sport - Youth"},
+        }}
+        got = pending.kind_blocks("S", pending.issued_kinds(doc))
+        self.assertEqual(sorted(got, key=str), sorted([["S", "2026-12-16", 1140, 1200, "A"], ["S", "2026-12-16", 1200, 1230, "Y"],
+                                                       ["S", "2026-12-16", 1230, 1260, "Special Event"]], key=str))
+        self.assertEqual(pending.unissued(doc)[0][3], "Y")
 
     def test_refusals_never_read_as_nothing_pending(self):
         self.assertEqual(pending.classify(403, ""), "refused")

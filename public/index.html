@@ -166,14 +166,14 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 .tick{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
 .who{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .tg{display:flex;background:var(--panel2);border-radius:999px;padding:3px}
-.mcm button{flex:1;font-size:11.5px;padding:5px 6px}
+.mcm{display:grid!important;grid-template-columns:1fr 1fr;border-radius:12px!important;gap:2px}.mcm button{font-size:11.5px;padding:5px 6px}
 .tg button{border:0;background:none;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute);cursor:pointer;white-space:nowrap}
 .tg button[aria-pressed=true]{background:#fff;color:#0b1120}
 .big{margin-top:8px;color:var(--mute);font-size:13px}.big b{font-size:24px;color:var(--ink);font-weight:600;margin-right:4px}
 .hb{height:9px;border-radius:5px;display:flex;overflow:hidden;margin:8px 0 0}.hb i{height:100%}
 .hl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;font-size:12.5px;padding:5px 0 0}
 .hl i{grid-column:1/-1;height:3px;border-radius:2px;margin-top:3px}
-.cnt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+.cnt{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
 .cnt div{background:var(--panel2);border-radius:10px;padding:8px 4px;text-align:center}
 .cnt b{display:block;font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
 .cnt small{font-size:10px;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
@@ -184,6 +184,8 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 .wkd button b{font-size:14px;color:var(--ink);font-weight:500}
 .wkd button[aria-pressed=true]{background:var(--free);color:#052e1f}.wkd button[aria-pressed=true] b{color:#052e1f}
 .wkd button:disabled{opacity:.3;cursor:default}
+.kt{font-size:10.5px;font-weight:600;letter-spacing:.02em;padding:1px 5px;border-radius:4px;margin-left:3px;white-space:nowrap;background:rgba(253,224,71,.14);color:#fde047}
+.ktY{background:rgba(56,189,248,.14);color:#7dd3fc}.ktA{background:rgba(232,121,249,.14);color:#f0abfc}.ktC{background:rgba(148,163,184,.16);color:#cbd5e1}
 .edge{margin:6px 0;padding:6px 8px;border-left:3px solid #d9a400;background:rgba(217,164,0,.08);border-radius:4px}
 .jd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
 .jd input{font-size:13px;min-height:32px;padding:3px 8px}
@@ -347,7 +349,7 @@ const STAR=f=>PRI&&f.pri?'<span class="star" title="Priority field" aria-label="
 const tm=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),mm=m%60;return `${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'AM':'PM'}`};
 const dur=m=>m>=60?`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`:`${m} min`;
 const surfKind=s=>/synthetic/i.test(s)?'Turf':/natural/i.test(s)?'Grass':s||'Unknown';
-let D,G,base,byFD,heldFD,oursFD,worksFD,pendFD,LINK,res=[],shown=40,sel=null,parkSel=null,view='find';
+let D,G,base,byFD,heldFD,oursFD,worksFD,pendFD,kindFD=new Map(),HKIND=new Map(),FKIND=new Map(),LINK,res=[],shown=40,sel=null,parkSel=null,view='find';
 const KEY='fieldPlanner.v1';
 const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const dayIdx=dt=>Math.round((dt-base)/864e5);
@@ -355,6 +357,12 @@ const dateOf=i=>new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
 // Parks' own availability map, opened on this field's schedule at a day and time (day index, minutes).
 // Its page reads fieldID (the field's map id), dateTime (New York time), and needs the field on
 // screen to open the card, hence lat/lng/zoom. Without a map id it falls back to the plain map.
+// Youth / adult / event labels. A booking's own type from Parks' map, else its holder's usual one.
+const KLAB={Y:'Youth',A:'Adult',C:'Construction'},KCOLS={Y:'#38bdf8',A:'#e879f9',E:'#fde047'};
+const klab=k=>k?(KLAB[k]||k):'';
+const kgroup=k=>!k?'':k==='Y'||k==='A'?k:k==='C'?'C':'E';
+function hkind(h){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);return k&&k[4]?k[4]:(HKIND.get(h[4])||'')}
+const ktag=k=>k?` <span class="kt kt${kgroup(k)}">${esc(klab(k))}</span>`:'';
 // Where the data stops, said out loud: an empty day past the end reads exactly like a booked one.
 const fmtY=dt=>`${fmt(dt)} ${dt.getFullYear()}`;
 const rangeNote=()=>`<span class="note">Data runs to ${fmtY(parseD(D.rangeEnd))}</span>`;
@@ -399,8 +407,17 @@ function index(){
   for(const o of D.ours)put(oursFD,o[0]*1000+o[1],o);
   // Requests Parks has not issued yet: Parks' map shows the slot unavailable, so do we. No holder, no hours.
   pendFD=new Map();for(const q of D.pending)put(pendFD,q[0]*1000+q[1],q);
+  // Youth / adult / event, from Parks' map. A holder takes the type most of its hours carry,
+  // which also labels its bookings the map has not been read for (and past seasons).
+  kindFD=new Map();for(const k of D.kinds)put(kindFD,k[0]*1000+k[1],k);
+  const ht=new Map(),ft=new Map(),tally=(m,key,k,w)=>{let c=m.get(key);if(!c){c={};m.set(key,c)}c[k]=(c[k]||0)+w};
+  for(const h of D.held){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);
+    if(k&&k[4]){tally(ht,h[4],k[4],h[3]-h[2]);if(k[4]!=='C')tally(ft,h[0],k[4],h[3]-h[2])}}
+  const top=c=>Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0];
+  HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
+  FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,w9:false,pri:false,lit:false,full:false,mapMode:'simple'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,w9:false,pri:false,fk:'',lit:false,full:false,mapMode:'simple'});
 let state;
 function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3)return {...defaults(),...s.st}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
@@ -548,7 +565,7 @@ function compute(){
     const p=D.parks[f.p];
     if(state.boro&&p.boro!==state.boro)return;
     if(state.boro==='M'&&state.hideRI&&p.code==='M104')return;
-    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;if(state.pri&&!f.pri)return;
+    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;if(state.pri&&!f.pri)return;if(state.fk&&FKIND.get(fi)!==state.fk)return;
     if(parkSel!==null&&f.p!==parkSel)return;
     if(q.length){const hay=`${p.name} ${f.id} ${p.nb} ${BORO[p.boro]} ${p.code}`.toLowerCase();if(!q.every(t=>hay.includes(t)))return}
     if(state.mine){const fg=mineGroups(fi,lo,hi);
@@ -603,8 +620,8 @@ function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
 // Who is behind segment i of one real day.
 function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
   if(s==='h'||s==='o'){const o=s==='o'&&x.allOurs.find(o=>o[2]<=t&&o[3]>t);if(o)return `${ORG} request #${o[5]} · ${D.statuses[o[4]]}`;
-    const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)} · ${tm(h[2])}–${tm(h[3])}`:''}
-  if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
+    const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`:''}
+  if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet${q[4]?' · '+klab(q[4]):''} · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
   if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
   if(s==='d')return `No lights after ${tm(x.dk)}`;return ''}
 function bar(segs,fn,w){const pc=m=>(Math.max(D0,Math.min(D1,m))-D0)/(D1-D0)*100;
@@ -672,7 +689,7 @@ function controls(){
   ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
-  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button><button class="lnk" id="reset">Reset</button></div>`;
+  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button>${FKIND.size?`<button class="chip" id="fk" aria-pressed="${!!state.fk}" title="Fields whose permits are mostly for adults, or mostly for youth, from Parks' map. Click to switch.">${state.fk==='A'?'Mostly adult use':state.fk==='Y'?'Mostly youth use':'Adult / youth use'}</button>`:''}<button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
   if(state.mine){const sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':''].filter(Boolean).map(esc).join(' · ');
@@ -681,7 +698,7 @@ function rowHTML(r){
   const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
   // The home organisation's week is approved only where Parks issued it the permit; else pending.
   const own=x=>x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
-  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?'pending request (not issued yet)':x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':k}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?'pending request (not issued yet)':x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':k}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span style="color:#f59e0b">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
@@ -745,9 +762,9 @@ function detailHTML(){
   const items=r.w.map(x=>{
     const hf=i=>{const t=D0+i*SEG+7,h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?D.orgs[h[4]]:''};
     let tx='';
-    if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b> ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
+    if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
     else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
-    else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request</b> <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
+    else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request</b>${ktag(q[4])} <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
     else if(x.st==='d')tx=`Dark from ${tm(x.dk)}: not lit`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
@@ -832,10 +849,10 @@ function statusHTML(fi){
   const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='p'?`, then ${ORG} pending`:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
   let a,b;
   if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
-  else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
+  else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))}${ktag(hkind(h))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
   else if(s==='p'){const o=oursAt(x,t1);a=`${ORG} pending at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()} · not issued yet`:'Not issued yet'}
   else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
-  else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request at ${at}`;b=`Not issued yet${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
+  else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request at ${at}`;b=`Not issued yet${q?ktag(q[4]):''}${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
   else if(s==='d'){a=`Dark at ${at}`;b=`Not lit: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
     b=(w?`${esc(D.orgs[w[4]])} <span class="note">· Closed for works</span><br>`:'')+(k>0?`Free from ${tm(D0+k*SEG).toLowerCase()}`:'No free time later this day')}
@@ -854,10 +871,10 @@ function weekHTML(fi){
 // Who holds the field: hours per holder this week, or from this date to the end of its season.
 function holdersHTML(fi){
   const [lo,hi]=whoRange();
-  const hrs=new Map();let tot=0;
+  const hrs=new Map(),HK=new Map();let tot=0;
   const add=(k,m,mine)=>{const v=hrs.get(k)||{m:0,mine};v.m+=m;hrs.set(k,v);tot+=m};
   for(let d=Math.max(0,lo);d<=Math.min(last(),hi);d++){const x=dayAt(fi,d);if(!x)continue;
-    for(const h of x.allHeld)add(D.orgs[h[4]],h[3]-h[2],!!h[6]);
+    for(const h of x.allHeld){add(D.orgs[h[4]],h[3]-h[2],!!h[6]);HK.set(D.orgs[h[4]],HKIND.get(h[4])||'')}
     for(const o of x.allOurs)if(D.statuses[o[4]]!=='Approved')add(ORG+' request · '+D.statuses[o[4]],o[3]-o[2],true)}
   const list=[...hrs].filter(([n])=>listed(n)).sort((a,b)=>b[1].m-a[1].m);let ci=0;
   const cols=list.map(([,v])=>v.mine?COL.o:HCOL[ci++%HCOL.length]);
@@ -867,7 +884,7 @@ function holdersHTML(fi){
    :`${mwho==='next'?`<p class="note" style="margin:6px 0 0">${whoNextNote()}</p>`:''}<div class="big"><b>${+(tot/60).toFixed(1)}</b> hours permitted</div>
     <div class="hb">${list.map(([,v],i)=>`<i style="width:${v.m/tot*100}%;background:${cols[i]}"></i>`).join('')}</div>
     <div class="eyebrow" style="margin-top:10px">Largest permit holders</div>
-    ${list.slice(0,8).map(([n,v],i)=>`<div class="hl"><span>${esc(n)}</span><span class="note">${hr(v.m)}</span><i style="background:${cols[i]};width:${v.m/list[0][1].m*100}%"></i></div>`).join('')}`;
+    ${list.slice(0,8).map(([n,v],i)=>`<div class="hl"><span>${esc(n)}${v.mine?'':ktag(HK.get(n))}</span><span class="note">${hr(v.m)}</span><i style="background:${cols[i]};width:${v.m/list[0][1].m*100}%"></i></div>`).join('')}`;
   return `<div class="who"><div class="mh"><b>Who holds this field</b>${tg}</div>${body}</div>`;
 }
 // Who holds the permits on every field in view (or in the picked borough), this week
@@ -885,16 +902,19 @@ function busyShare(fi){const mon=monday(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={
   const v=op?pm/op:-1;BUSYC.m.set(fi,v);return v}
 // The holders card's colours, for the fields in view: the top 8 by hours, the rest grey.
 function whoCols(){const A=mapOK?areaHolders():null,m=new Map();if(A)A.list.slice(0,8).forEach(([o],i)=>m.set(o,A.cols[i]));return m}
+function kindColor(fi,s){if(s!=='h')return MCOL[s];const x=dayAt(fi,mt.d),h=x&&heldAt(x,mt.t+1),k=h?kgroup(hkind(h)):'';
+  return k==='A'||k==='Y'||k==='E'?KCOLS[k]:k==='C'?MCOL.x:MCOL.h}
 function whoColor(fi,s,wc){if(s==='q')return MCOL.q;if(s==='p')return MCOL.p;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
   const x=dayAt(fi,mt.d),h=x&&x.allHeld.find(h=>h[0]===fi&&h[2]<=mt.t&&h[3]>mt.t);
   if(!h)return MCOL.o;const o=h[6]?-1:h[4];return wc.get(o)||WHO_OTHER}
 function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   if(mcolor==='busy')return `<div class="lg">${BUSY.map(([,c,t])=>sw(c,t)).join('')}</div>`;
+  if(mcolor==='kind')return `<div class="lg">${sw(KCOLS.A,'Adult')}${sw(KCOLS.Y,'Youth')}${sw(KCOLS.E,'Event / other')}${sw(MCOL.h,'Type not known yet')}${HAS?sw(MCOL.o,ORG+' approved')+sw(MCOL.p,ORG+' pending'):''}${sw(MCOL.q,'Pending request')}${sw(MCOL.f,'No permit')}${sw(MCOL.x,'Closed')}</div>`;
   if(mcolor==='who'){const A=mapOK?areaHolders():null,top=A?A.list.slice(0,6):[];
     return `<div class="lg">${top.map(([o],i)=>sw(A.cols[i],esc(o<0?(CFG.orgFull||ORG):D.orgs[o]))).join('')}${A&&A.list.length>6?sw(WHO_OTHER,'Other holders'):''}${HAS?sw(MCOL.p,ORG+' pending'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(WHO_FREE,'No permit')}${sw(MCOL.x,'Closed')}</div>`}
   return keyHTML()}
-const mcTabs=()=>`<div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>`;
-const MNOTE={avail:'Tall blocks are taken at the selected time.',busy:"Colour shows how much of this week's open time has a permit. Tall blocks are half or more.",who:'Colour shows who holds each field at the selected time, matching the holders card.'};   // mpri: the map's ★ Priority button
+const mcTabs=()=>`<div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['kind','Type'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>`;
+const MNOTE={avail:'Tall blocks are taken at the selected time.',kind:"Colour shows whether the permit at the selected time is for youth, adults or an event, from Parks' map.",busy:"Colour shows how much of this week's open time has a permit. Tall blocks are half or more.",who:'Colour shows who holds each field at the selected time, matching the holders card.'};   // mpri: the map's ★ Priority button
 const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
 const ACOL=['#38bdf8','#fbbf24','#fb923c','#c084fc','#f472b6','#2dd4bf','#a3e635','#94a3b8'];
 // This week, the rest of the season the picked date is in, or the whole season after it.
@@ -944,7 +964,7 @@ function areaCardHTML(){
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
   ${A.works||HAS||D.pending.length?`<p class="note" style="margin:6px 0 0">Not counted in hours permitted: ${[A.works?`${hr(A.works)} closed for works`:'',HAS?`${ORG}'s pending requests`:'',D.pending.length?'other groups\' pending requests':''].filter(Boolean).join(' and ')}.</p>`:''}
   <div class="eyebrow" style="margin-top:14px">Largest permit holders</div>
-  ${shown.map(([o,v],i)=>`<button class="hl hlb${mhold===o?' on':''}" data-ho="${o}" aria-pressed="${mhold===o}"><span>${o<0?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])}</span><span class="note">${hr(v.m)}</span><i style="background:${A.cols[i]};width:${v.m/top*100}%"></i></button>`).join('')}
+  ${shown.map(([o,v],i)=>`<button class="hl hlb${mhold===o?' on':''}" data-ho="${o}" aria-pressed="${mhold===o}"><span>${o<0?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])+ktag(HKIND.get(o))}</span><span class="note">${hr(v.m)}</span><i style="background:${A.cols[i]};width:${v.m/top*100}%"></i></button>`).join('')}
   <div class="row" style="margin-top:8px">${A.list.length>8?`<button class="lnk f" id="hmore">${mmore?'Show fewer':`Show more of ${A.list.length} holders`}</button>`:''}${mhold!==null?`<button class="lnk" id="hclear">Show every holder ✕</button>`:''}</div>`;
 }
 // Getting there: nearest subway stations (route bullets in MTA colours) and bus routes.
@@ -1034,9 +1054,9 @@ function fieldBox(fi){if(!BOX){BOX=new Map();for(const ft of G.fields.features){
 function nearestField(){const c=map.getCenter();let best=-1,bd=1e9;
   D.fields.forEach((f,fi)=>{const ll=f.ll||D.parks[f.p].ll;if(!ll||(mpri&&!f.pri))return;const dx=(ll[1]-c.lng)*84,dy=(ll[0]-c.lat)*111;const d=dx*dx+dy*dy;if(d<bd){bd=d;best=fi}});
   return bd<=2.25?best:-1}
-function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
-  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='p'||s==='q')n.t++;else if(s!=='n')n.x++});
-  el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
+function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,q:0,x:0};
+  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s==='p'||s==='q')n.q++;else if(s!=='n')n.x++});
+  el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div title="Held by an issued permit"><b class="h">${n.t}</b><small>Taken</small></div><div title="Held by a request Parks has not issued yet"><b style="color:${MCOL.q}">${n.q}</b><small>Pending</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
   const lg=$('#mleg');if(lg&&mcolor==='who')lg.innerHTML=legendHTML();
 }
@@ -1102,7 +1122,7 @@ function paintMap(){
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
   const cm=mcolor,wc=cm==='who'?whoCols():null;
   for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off&&mcolor==='avail'?1:0;const fi=ft.properties.f,bs=cm==='busy'?busyShare(fi):0;
-    ft.properties.c=off?'#1c2231':cm==='busy'?(bs<0?MCOL.n:BUSY.find(b=>bs<b[0])[1]):cm==='who'?whoColor(fi,s,wc):MCOL[s];
+    ft.properties.c=off?'#1c2231':cm==='busy'?(bs<0?MCOL.n:BUSY.find(b=>bs<b[0])[1]):cm==='who'?whoColor(fi,s,wc):cm==='kind'?kindColor(fi,s):MCOL[s];
     ft.properties.k=off?0:cm==='busy'?(bs>=.5?1:0):(s==='h'||s==='o'||s==='p')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
   countView();
@@ -1177,7 +1197,7 @@ async function openMap(){
         map.on('mousemove',id,e=>{const fi=e.features[0].properties.f,f=D.fields[fi];
           pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
           const st=stAt(fi),x=dayAt(fi,mt.d),h=x&&(st==='h'||st==='o'||st==='x')?heldAt(x,mt.t):null;
-          const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
+          const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}${hkind(h)?' · '+esc(klab(hkind(h))):''}`:'';
           pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhopq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}if(mcolor==='who')paintMap()});
@@ -1243,6 +1263,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='fo'){state.freeOnly=!state.freeOnly;update()}
   else if(t.id==='w9'){state.w9=!state.w9;update()}
   else if(t.id==='lit'){state.lit=!state.lit;update()}
+  else if(t.id==='fk'){state.fk=state.fk===''?'A':state.fk==='A'?'Y':'';update()}
   else if(t.id==='pri'){state.pri=!state.pri;update()}
   else if(t.id==='full'){state.full=!state.full;update()}
   else if(t.id==='reset'){state=defaults();parkSel=null;sel=null;update()}
@@ -1282,7 +1303,7 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   return getJSON('planner.json','Loading field data')})
   // Pending requests the server reads from Parks' map, by field map id and date. Absent off the server.
   .then(d=>fetch('pending.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.pendingDoc=p;return d})).then(d=>{
-  D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
+  D=d;D.kinds=[];D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
   if(D.pendingDoc&&D.pendingDoc.slots){const bySys=new Map(D.fields.map((f,i)=>[f.sys,i]).filter(([k])=>k)),d0=Date.parse(D.rangeStart+'T00:00:00Z');
     // Parks' public map decides what shows, the home organisation included: its slots carry a mark
     // and the request number. Up to homeThrough they replace the data's own list of requests, which
@@ -1290,8 +1311,11 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
     const day=dt=>Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5),mine=[];const last=day(D.rangeEnd);
     // Parks names no holder on a request still Submitted, only its number: known numbers are ours.
     const st=new Map(D.ours.map(o=>[String(o[5]),o[4]])),ht=D.pendingDoc.homeThrough;
-    for(const [sy,dt,s,e,h,rq] of D.pendingDoc.slots){const fi=bySys.get(sy),d=day(dt);if(fi===undefined||d<0||d>last)continue;
-      if(ORG&&ht&&(h||st.has(String(rq))))mine.push([fi,d,s,e,rq]);else D.pending.push([fi,d,s,e])}
+    for(const [sy,dt,s,e,h,rq,k] of D.pendingDoc.slots){const fi=bySys.get(sy),d=day(dt);if(fi===undefined||d<0||d>last)continue;
+      if(ORG&&ht&&(h||st.has(String(rq))))mine.push([fi,d,s,e,rq]);else D.pending.push([fi,d,s,e,k||''])}
+    // Parks' map type of each issued booking (youth, adult, construction, an event): the
+    // issued-permit download does not say, the map does.
+    D.kinds=[];for(const [sy,dt,s,e,k] of D.pendingDoc.kinds||[]){const fi=bySys.get(sy),d=day(dt);if(fi!==undefined&&d>=0&&d<=last)D.kinds.push([fi,d,s,e,k])}
     if(ORG&&ht){const t=new Date(),lo=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`),hi=day(ht);
       let gen=D.statuses.indexOf('Pending');
       const status=rq=>{if(st.has(String(rq)))return st.get(String(rq));if(gen<0){gen=D.statuses.length;D.statuses.push('Pending')}return gen};
