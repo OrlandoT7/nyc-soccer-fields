@@ -337,7 +337,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 </header>
 <div class="load" id="load">Loading field data…</div>
 <main class="find" id="pastv" hidden></main><main class="find" id="find" hidden><section class="hero" id="ctl"></section><section id="list"></section></main>
-<div class="mapv" id="mapv" hidden><div id="mapbox"></div><aside class="ov" id="mpan"></aside><aside class="ov" id="mkey" hidden></aside><div class="tg mb" id="mboro"></div><div class="msearch" id="msearch"><input id="mq" type="search" placeholder="Find a park" autocomplete="off" aria-label="Find a park on the map"><div id="mqr" class="mqr" hidden></div></div><div class="tg mm" id="mmode"></div><aside class="ov" id="mcard" hidden></aside></div>
+<div class="mapv" id="mapv" hidden><div id="mapbox"></div><aside class="ov" id="mpan"></aside><aside class="ov" id="mkey" hidden></aside><div class="tg mb" id="mboro"></div><div class="msearch" id="msearch"><input id="mq" type="search" placeholder="Find a park or field" autocomplete="off" aria-label="Find a park on the map"><div id="mqr" class="mqr" hidden></div></div><div class="tg mm" id="mmode"></div><aside class="ov" id="mcard" hidden></aside></div>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -1254,29 +1254,42 @@ function flyTo(fi){
   if(mboro&&mboro!=='*'&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
   progMove=true;map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
 }
-// Map search: parks by name or neighbourhood, spaces and punctuation ignored ("dewitt" finds De Witt
-// Clinton). Picking one opens its first field's card and frames all its fields.
-const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+// Map search: parks and fields. Picking a park opens its first field's card and frames all its
+// fields; picking a field opens that field.
 let mqHits=[],mqOn=0;
+// Word by word: every word typed must start a word of the park's name, its neighbourhood or one of
+// its fields' names, or be one letter off one ("sarah d" finds Sara D. Roosevelt, "stanton" finds
+// its Soccer-02-Stanton St). A park match ranks above a field-only one.
+const words=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean).map(w=>/^\d+$/.test(w)?String(+w):w);   // 03 is 3
+function near1(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,e=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;
+    if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}
+  return e+(a.length-i)+(b.length-j)<=1}
+const wordHit=(q,w)=>w.startsWith(q)||(q.length>=4&&near1(q,w));
+// Also run together, spaces and punctuation ignored, so "dewitt" finds De Witt Clinton.
+const allHit=(qs,ws)=>qs.every(q=>ws.some(w=>wordHit(q,w)))||ws.join('').includes(qs.join(''));
 function mqSearch(q){
-  const n=norm(q),r=$('#mqr');if(!n){r.hidden=true;mqHits=[];return}
+  const qs=words(q),r=$('#mqr');if(!qs.length){r.hidden=true;mqHits=[];return}
   const nf=new Map();D.fields.forEach((f,i)=>{if(!nf.has(f.p))nf.set(f.p,[]);nf.get(f.p).push(i)});
-  mqHits=D.parks.map((p,i)=>{const a=norm(p.name),at=a.indexOf(n);const hood=norm(p.nb).includes(n);
-      return nf.has(i)&&(at>=0||hood)?{i,score:at===0?0:at>0?1:2}:null}).filter(Boolean)
-    .sort((a,b)=>a.score-b.score||D.parks[a.i].name.localeCompare(D.parks[b.i].name)).slice(0,8);
+  const hits=[];
+  for(const [pi,fis] of nf){const p=D.parks[pi],pw=[...words(p.name),...words(p.nb)];
+    if(allHit(qs,pw)){hits.push({i:pi,score:words(p.name)[0]&&wordHit(qs[0],words(p.name)[0])?0:1});continue}
+    for(const fi of fis)if(allHit(qs,[...pw,...words(D.fields[fi].id)]))hits.push({i:pi,f:fi,score:2})}
+  mqHits=hits.sort((a,b)=>a.score-b.score||D.parks[a.i].name.localeCompare(D.parks[b.i].name)).slice(0,8);
   mqOn=0;
   r.innerHTML=mqHits.length?mqHits.map((h,k)=>{const p=D.parks[h.i],c=nf.get(h.i).length;
-    return `<button data-mqp="${h.i}" class="${k===mqOn?'on':''}">${esc(p.name)}<span class="note">${c} field${c>1?'s':''} · ${esc([p.nb,BORO[p.boro]].filter(Boolean).join(', '))}</span></button>`}).join('')
-    :'<p class="note" style="margin:0;padding:8px 14px">No park with soccer fields matches.</p>';
+    return h.f!==undefined?`<button data-mqp="${h.i}" data-mqf="${h.f}" class="${k===mqOn?'on':''}">${esc(D.fields[h.f].id)}<span class="note">${esc(p.name)} · ${esc(BORO[p.boro]||'')}</span></button>`
+      :`<button data-mqp="${h.i}" class="${k===mqOn?'on':''}">${esc(p.name)}<span class="note">${c} field${c>1?'s':''} · ${esc([p.nb,BORO[p.boro]].filter(Boolean).join(', '))}</span></button>`}).join('')
+    :'<p class="note" style="margin:0;padding:8px 14px">No park or field with soccer matches.</p>';
   r.hidden=false;
 }
-function mqPick(pi){
+function mqPick(pi,fi){
   const fs=D.fields.map((f,i)=>f.p===pi?i:-1).filter(i=>i>=0);if(!fs.length)return;
-  $('#mq').value=D.parks[pi].name;$('#mqr').hidden=true;
-  sel=fs[0];if(!mt)mapFromSearch();renderMap(false);
+  $('#mq').value=fi===undefined?D.parks[pi].name:`${D.parks[pi].name} · ${D.fields[fi].id}`;$('#mqr').hidden=true;
+  sel=fi===undefined?fs[0]:fi;if(!mt)mapFromSearch();renderMap(false);
   const pts=fs.map(i=>D.fields[i].ll).filter(Boolean);
   if(mboro&&mboro!=='*'&&D.parks[pi].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
-  if(pts.length>1){progMove=true;const b=new maplibregl.LngLatBounds();pts.forEach(q=>b.extend([q[1],q[0]]));
+  if(fi===undefined&&pts.length>1){progMove=true;const b=new maplibregl.LngLatBounds();pts.forEach(q=>b.extend([q[1],q[0]]));
     map.fitBounds(b,{padding:{top:140,bottom:80,left:300,right:380},maxZoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600})}
   else flyTo(sel);
 }
@@ -1410,7 +1423,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.map!==undefined){e.stopPropagation();sel=+t.dataset.map;mapFromSearch();location.hash='map';return}
   if(t.dataset.md!==undefined){mt.d=clampD(+t.dataset.md);renderMap(true);return}
   if(t.dataset.sort){state.sort=t.dataset.sort;update();return}
-  if(t.dataset.mqp!==undefined){mqPick(+t.dataset.mqp);return}
+  if(t.dataset.mqp!==undefined){mqPick(+t.dataset.mqp,t.dataset.mqf!==undefined?+t.dataset.mqf:undefined);return}
   if(t.dataset.msel!==undefined){sel=+t.dataset.msel;renderMap(false);flyTo(sel);return}
   if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
   if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
@@ -1452,7 +1465,7 @@ document.addEventListener('keydown',e=>{
   if(e.target.id==='mq'&&mqHits.length){const k=e.key;
     if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();mqOn=(mqOn+(k==='ArrowDown'?1:mqHits.length-1))%mqHits.length;
       $('#mqr').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i===mqOn));return}
-    if(k==='Enter'){mqPick(mqHits[mqOn].i);return}}
+    if(k==='Enter'){mqPick(mqHits[mqOn].i,mqHits[mqOn].f);return}}
   if(e.target.id==='mq'&&e.key==='Escape'){$('#mqr').hidden=true;return}if(e.key==='Enter'&&e.target.matches&&e.target.matches('article.frow'))select(+e.target.dataset.fi)});
 document.addEventListener('change',e=>{
   const t=e.target;
