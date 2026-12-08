@@ -276,6 +276,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         old_cover = _covered(data_dir) if save else ""
         old_kinds = _read_kinds(data_dir) if save else []
         ptypes = []
+        import record  # the season record rides on the same answers (record.py)
+        rec = record.load(data_dir) if save else {}
+        R_ = {"dirty": False}
         # A deploy or restart mid-read carries on from the week after the last one saved: the
         # weeks before it were read by this same read, so they are kept as they are.
         done_weeks = 0
@@ -295,6 +298,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
 
         def one(sysid, w, attempt):
             """Read one field-week. Returns an error string when the run must stop."""
+            fetched = time.time()
             status, body = fetch(sysid, w)
             st["requests"] += 1
             PROGRESS["requests"] = st["requests"]
@@ -304,6 +308,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 doc = json.loads(body)
                 slots.extend(blocks(sysid, unissued(doc, home)))
                 ptypes.extend(kind_blocks(sysid, issued_kinds(doc)))
+                if save and record.update(rec, sysid, doc, fetched, home):
+                    R_["dirty"] = True
             else:
                 key = f"{verdict} {status}"
                 kinds[key] = kinds.get(key, 0) + 1
@@ -329,6 +335,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                     log(f"pending: {err} {kinds}")
                     return st
             PROGRESS["weeksDone"] = done_weeks + wi + 1
+            if save and R_["dirty"]:
+                record.save(data_dir, rec)
+                R_["dirty"] = False
             if save:
                 through = (w + timedelta(days=6)).isoformat()
                 keep = [x for x in old if x[1] > through]
@@ -362,6 +371,13 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         st.update(ok=False, error=f"{type(e).__name__}: {e}")
         return st
     finally:
+        # Answers already in hand are good whatever ended the run: a refusal at week 9 does not
+        # make week 1's answers wrong.
+        if locals().get("R_", {}).get("dirty"):
+            try:
+                record.save(data_dir, rec)
+            except OSError as e:
+                log(f"pending: record not saved: {e}")
         PROGRESS.clear()
         LOCK.release()
 

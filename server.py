@@ -12,6 +12,7 @@ Routes
   /config.json          who the page is for, built from the environment
   POST /upload/<file>   replace planner.json, geo.json or logo.png; header X-Upload-Key: <UPLOAD_KEY>
   /pending.json         slots held by permits Parks has not issued yet (collected here, see pending.py)
+  /record.json          the season record: each day's approved permits, frozen (record.py)
   POST /admin/pending   run the pending read now; X-Upload-Key; ?limit=N&weeks=N&save=0 for a test
   /status               when the data was last uploaded, how old the permits are, how the last
                         pending read went (no sign-in)
@@ -57,6 +58,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pending
+import record
 
 APP = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(APP, "public", "index.html")
@@ -66,7 +68,8 @@ HOST = os.environ.get("HOST", "127.0.0.1")   # Railway needs 0.0.0.0; the defaul
 UPLOAD_KEY = os.environ.get("UPLOAD_KEY", "")
 MAX_UPLOAD = 64 * 1024 * 1024
 FILES = {"planner.json": "application/json", "geo.json": "application/json", "logo.png": "image/png"}
-SERVED = {**FILES, "pending.json": "application/json"}   # pending.json is written here, never uploaded
+SERVED = {**FILES, "pending.json": "application/json",   # pending.json and record.json are
+          "record.json": "application/json"}             # written here, never uploaded
 
 PUBLIC = os.environ.get("PUBLIC_ACCESS", "").strip().lower() in ("1", "true", "yes")
 G_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -222,6 +225,12 @@ def status():
                                       last=days[-1] if days else None)
     except Exception:  # noqa: BLE001 — no file yet is a state, not an error
         pass
+    # The season record (record.py): days written and frozen, and whether every field made it.
+    try:
+        fields = len(pending.targets(DATA)[0])
+        out["record"] = record.summary(record.load(DATA), fields)
+    except Exception as e:  # noqa: BLE001
+        out["record"] = {"error": f"{type(e).__name__}: {e}"}
     return out
 
 
