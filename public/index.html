@@ -1038,6 +1038,20 @@ function transitHTML(p,big){
     :`<span class="ts note">No bus within a ${W.bus}-minute walk</span>`;
   return `<div class="tr">${sub||`<span class="ts note">No subway within a ${W.sub}-minute walk</span>`}${bus}</div>`;
 }
+// Park names over each park from neighbourhood zoom on, upright when the map tilts. MapLibre drops
+// a name that would overlap another; a park with more fields wins. Needs the font host (cityTiles).
+function addParkLabels(){
+  if(!CFG.cityTiles)return;
+  const nf=new Map();D.fields.forEach(f=>nf.set(f.p,(nf.get(f.p)||0)+1));
+  const feats=D.parks.map((p,i)=>p.ll&&nf.get(i)?{type:'Feature',properties:{n:p.name,k:-nf.get(i)},geometry:{type:'Point',coordinates:[p.ll[1],p.ll[0]]}}:null).filter(Boolean);
+  map.addSource('parknames',{type:'geojson',data:{type:'FeatureCollection',features:feats}});
+  map.addLayer({id:'parknames',type:'symbol',source:'parknames',minzoom:12.5,
+    layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'symbol-sort-key':['get','k'],
+      'text-size':['interpolate',['linear'],['zoom'],12.5,11,16,14],'text-max-width':9,'text-offset':[0,-1.6],
+      'text-pitch-alignment':'viewport','text-rotation-alignment':'viewport','text-padding':4},
+    paint:{'text-color':'#d6f5e3','text-halo-color':'#081020','text-halo-width':1.6,
+      'text-opacity':['interpolate',['linear'],['zoom'],12.5,0,13,1]}});
+}
 // Borough names over the map at city zoom. HTML markers, so no map font is needed.
 const BOROPT={M:[-73.968,40.785],X:[-73.866,40.846],B:[-73.947,40.646],Q:[-73.80,40.715],R:[-74.152,40.581]};
 let boroMk=[];
@@ -1207,7 +1221,9 @@ async function openMap(){
     G.outlined=new Set(G.fields.features.map(f=>f.properties.f));G.points=pointsFC();
         if(!mboro)mboro='*';   // the map opens on All NYC, so its cards count every field
     map=new maplibregl.Map({container:'mapbox',attributionControl:false,bounds:NYC,pitch:45,bearing:-20,maxBounds:LIMIT,maxPitch:75,
-      style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
+      style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}],
+        // Fonts for the park names, from the same OpenFreeMap host as the streets.
+        ...(CFG.cityTiles?{glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'}:{})}});
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
     map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
       d.innerHTML=`<button type="button" class="dim" aria-label="Show flat 2D map">2D</button>`;const b=d.firstChild;
@@ -1255,6 +1271,7 @@ async function openMap(){
       map.addLayer({id:'boroline',type:'line',source:'shore',paint:{'line-color':'#7d8fc4','line-opacity':['interpolate',['linear'],['zoom'],9,.8,14,.35],
         'line-width':['interpolate',['linear'],['zoom'],9,1.6,14,1],'line-dasharray':[3,2]}},'parks');
       addBoroLabels();
+      addParkLabels();
       addTransit();
       const lab={f:'No permit',h:'Permitted',q:'Requested, not yet approved',o:ORG+' approved',p:ORG+' pending',d:'Dark (unlit)',x:'Closed',n:'No data'};
       for(const id of ['fields','points','far']){
