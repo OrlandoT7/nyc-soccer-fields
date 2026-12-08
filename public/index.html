@@ -724,7 +724,7 @@ function detailHTML(){
     return `<li><a class="dt" href="${esc(parksMapURL(r.fi,x.d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():x.S||1080))}" target="_blank" rel="noopener" title="Open this date on Parks' map">${fmt(dateOf(x.d))}</a>${bar(x.segs,i=>segTip(x.segs,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`))}<span class="tx">${tx}</span></li>`;
   }).join('');
   return `<div class="dh"><b>${state.mode==='now'?(r.nf?'Free now':'Not free now'):`${r.nf} of ${r.w.length} ${DAYL[state.day]}s free`}</b><span class="note">${esc(slotLabel())} · longest run ${r.run} weeks · ${esc(r.f.dims||'')}</span></div>${costLine(r)}
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button><a class="btn sm" href="${esc(parksMapURL(r.fi,(r.w.find(x=>x.d>=todayIdx())||r.w[0]||{d:Math.max(0,todayIdx())}).d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():(r.w[0]&&r.w[0].S)||1080))}" target="_blank" rel="noopener" title="This field's schedule on Parks' map, opened on the first date shown">Parks map ↗</a></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button><a class="btn sm" href="${esc(parksMapURL(r.fi,(r.w.find(x=>x.d>=todayIdx())||r.w[0]||{d:Math.max(0,todayIdx())}).d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():(r.w[0]&&r.w[0].S)||1080))}" target="_blank" rel="noopener" title="This field's schedule on Parks' map, opened on the first date shown">NYC Parks map ↗</a></div>
   <div class="note" id="copied" aria-live="polite"></div>
   <div class="ticks">${[[480,'8 AM'],[720,'12 PM'],[960,'4 PM'],[1200,'8 PM']].map(([m,t])=>`<span style="left:${(m-D0)/(D1-D0)*100}%">${t}</span>`).join('')}</div>
   <ul class="wk">${items}</ul>`;
@@ -942,7 +942,7 @@ function renderCard(){
 }
 function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
-  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">Parks map ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
+  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">NYC Parks map ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
   <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit field':'Not lit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
   ${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
