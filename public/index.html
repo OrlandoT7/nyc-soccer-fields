@@ -311,6 +311,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 .btn.pri{color:#052e1f}
 }
 #mcard .mh:has(.who3){flex-wrap:wrap}#mcard .who3{width:100%;margin-top:6px}#mcard .who3 button{flex:1;padding:5px 6px;font-size:12px}
+.star{color:#f5b301;font-size:13px;margin-left:4px;line-height:1}
 </style>
 </head>
 <body>
@@ -337,7 +338,9 @@ const LIGHT=matchMedia('(prefers-color-scheme: light)');
 const setPalette=()=>Object.assign(COL,LIGHT.matches?{d:'#94a3b8',x:'#dfe4ec'}:{d:'#2a2d35',x:'#1d2027'});setPalette();
 // Who the page is for. config.json is optional: without a home organisation the page is a
 // plain finder for any group, and every "our time" feature stays hidden.
-let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:'',cityTiles:true},ORG='',HAS=false,FI='';
+let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:'',cityTiles:true},ORG='',HAS=false,FI='',PRI=false;
+// A field the home organisation books (planner.json `pri`): the Priority filter and its star.
+const STAR=f=>PRI&&f.pri?'<span class="star" title="Priority field" aria-label="Priority field">★</span>':'';
 const tm=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),mm=m%60;return `${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'AM':'PM'}`};
 const dur=m=>m>=60?`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`:`${m} min`;
 const surfKind=s=>/synthetic/i.test(s)?'Turf':/natural/i.test(s)?'Grass':s||'Unknown';
@@ -373,7 +376,7 @@ function index(){
   // Requests Parks has not issued yet: Parks' map shows the slot unavailable, so do we. No holder, no hours.
   pendFD=new Map();for(const q of D.pending)put(pendFD,q[0]*1000+q[1],q);
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,lit:false,full:false,mapMode:'simple'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,pri:false,lit:false,full:false,mapMode:'simple'});
 let state;
 function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3)return {...defaults(),...s.st}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
@@ -514,7 +517,7 @@ function compute(){
     const p=D.parks[f.p];
     if(state.boro&&p.boro!==state.boro)return;
     if(state.boro==='M'&&state.hideRI&&p.code==='M104')return;
-    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;
+    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;if(state.pri&&!f.pri)return;
     if(parkSel!==null&&f.p!==parkSel)return;
     if(q.length){const hay=`${p.name} ${f.id} ${p.nb} ${BORO[p.boro]} ${p.code}`.toLowerCase();if(!q.every(t=>hay.includes(t)))return}
     if(state.mine){const fg=mineGroups(fi,lo,hi);
@@ -629,17 +632,17 @@ function controls(){
   ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
-  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button><button class="lnk" id="reset">Reset</button></div>`;
+  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button><button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
   if(state.mine){const sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':''].filter(Boolean).map(esc).join(' · ');
-    return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}</div></div>
+    return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}</div></div>
     <div class="fr">${r.fg.map(g=>mineLine(g,r.fi,res.lo,res.hi)).join('')}</div></article>`}
   const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
   const cells=r.w.map(x=>{const who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):x.st==='o'?ORG:x.st==='q'?'pending request (not issued yet)':x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':x.st}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
-  <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?` · <span class="o">${ORG} on ${r.no} wk</span>`:''}</div></div>
+  <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?` · <span class="o">${ORG} on ${r.no} wk</span>`:''}</div></div>
   <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
   ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
@@ -1140,6 +1143,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='ft'){state.mine=!state.mine;sel=null;update()}
   else if(t.id==='fo'){state.freeOnly=!state.freeOnly;update()}
   else if(t.id==='lit'){state.lit=!state.lit;update()}
+  else if(t.id==='pri'){state.pri=!state.pri;update()}
   else if(t.id==='full'){state.full=!state.full;update()}
   else if(t.id==='reset'){state=defaults();parkSel=null;sel=null;update()}
   else if(t.id==='more'){shown+=20;$('#list').innerHTML=listHTML()}
@@ -1183,7 +1187,7 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
     for(const [sy,dt,s,e] of D.pendingDoc.slots){const fi=bySys.get(sy),d=Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5);if(fi!==undefined&&d>=0)D.pending.push([fi,d,s,e])}}
   // No home organisation configured: its permits are just permits, and its requests are not shown.
   if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
-  HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;
+  HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;PRI=D.fields.some(f=>f.pri);if(!PRI)state.pri=false;
   const sc=new Date(D.scrapedAt);
   // When the data was last rebuilt, on top of both pages. Amber past a day and a half: the morning sweep has stopped sending.
   const up=new Date(D.generatedAt||D.scrapedAt),age=(Date.now()-up)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
