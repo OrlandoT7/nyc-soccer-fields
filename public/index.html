@@ -166,6 +166,7 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 .tick{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
 .who{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .tg{display:flex;background:var(--panel2);border-radius:999px;padding:3px}
+.mcm button{flex:1;font-size:11.5px;padding:5px 6px}
 .tg button{border:0;background:none;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute);cursor:pointer;white-space:nowrap}
 .tg button[aria-pressed=true]{background:#fff;color:#0b1120}
 .big{margin-top:8px;color:var(--mute);font-size:13px}.big b{font-size:24px;color:var(--ink);font-weight:600;margin-right:4px}
@@ -815,7 +816,27 @@ function holdersHTML(fi){
 // Who holds the permits on every field in view (or in the picked borough), this week
 // or for the rest of the season. Only a field's own bookings count, so a booking that
 // blocks a linked A/B half is not counted twice. Holder types wait on item 7.
-let mhold=null,mmore=false,AREA=null,mpri=false;   // mpri: the map's ★ Priority button
+let mhold=null,mmore=false,AREA=null,mpri=false,mcolor='avail';
+// Detailed colour modes. avail: free/permitted at the selected time. busy: share of the selected
+// week's open hours with a permit. who: the holder at the selected time, in the holders card's colours.
+const BUSY=[[.25,'#3b4f86','Under 25%'],[.5,'#3b82f6','25% to 50%'],[.75,'#f59e0b','50% to 75%'],[2,'#f43f5e','75% or more']];
+const WHO_FREE='#1f3b33',WHO_OTHER='#94a3b8';
+let BUSYC=null;
+function busyShare(fi){const mon=monday(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={mon,m:new Map()};
+  if(BUSYC.m.has(fi))return BUSYC.m.get(fi);let op=0,pm=0;
+  for(let d=mon;d<mon+7;d++){const x=dayAt(fi,d);if(!x)continue;for(const c of x.segs){if(c==='h'||c==='o'){op++;pm++}else if(c==='f'||c==='q')op++}}
+  const v=op?pm/op:-1;BUSYC.m.set(fi,v);return v}
+// The holders card's colours, for the fields in view: the top 8 by hours, the rest grey.
+function whoCols(){const A=mapOK?areaHolders():null,m=new Map();if(A)A.list.slice(0,8).forEach(([o],i)=>m.set(o,A.cols[i]));return m}
+function whoColor(fi,s,wc){if(s==='q')return MCOL.q;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
+  const x=dayAt(fi,mt.d),h=x&&x.allHeld.find(h=>h[0]===fi&&h[2]<=mt.t&&h[3]>mt.t);
+  if(!h)return MCOL.o;const o=h[6]?-1:h[4];return wc.get(o)||WHO_OTHER}
+function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
+  if(mcolor==='busy')return `<div class="lg">${BUSY.map(([,c,t])=>sw(c,t)).join('')}</div>`;
+  if(mcolor==='who'){const A=mapOK?areaHolders():null,top=A?A.list.slice(0,6):[];
+    return `<div class="lg">${top.map(([o],i)=>sw(A.cols[i],esc(o<0?(CFG.orgFull||ORG):D.orgs[o]))).join('')}${A&&A.list.length>6?sw(WHO_OTHER,'Other holders'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(WHO_FREE,'No permit')}${sw(MCOL.x,'Closed')}</div>`}
+  return keyHTML()}
+const MNOTE={avail:'Tall blocks are taken at the selected time.',busy:"Colour shows how much of this week's open time has a permit. Tall blocks are half or more.",who:'Colour shows who holds each field at the selected time, matching the holders card.'};   // mpri: the map's ★ Priority button
 const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
 const ACOL=['#38bdf8','#fbbf24','#fb923c','#c084fc','#f472b6','#2dd4bf','#a3e635','#94a3b8'];
 // This week, the rest of the season the picked date is in, or the whole season after it.
@@ -959,6 +980,7 @@ function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,
   D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
+  const lg=$('#mleg');if(lg&&mcolor==='who')lg.innerHTML=legendHTML();
 }
 // The boroughs with a field on screen, as words: "Manhattan and Brooklyn".
 function boroList(){const seen=new Set();D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
@@ -975,8 +997,9 @@ function mapPanelHTML(){
   const pos=m=>(m-D0)/(D1-SEG-D0)*100;
   return `<section class="pcard"><div class="eyebrow">${DAYL[dt.getDay()]} ${dt.getDate()} ${MONL[dt.getMonth()]}</div>
   <h2 class="fn" style="font-size:19px" id="marea">${esc(areaName())}</h2>
-  <p class="note" style="margin:6px 0 10px">Tall blocks are taken at the selected time.</p>
-  ${keyHTML()}
+  <div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>
+  <p class="note" style="margin:6px 0 10px">${MNOTE[mcolor]}</p>
+  <div id="mleg">${legendHTML()}</div>
   <div class="cnt" id="mcnt"></div></section>
   <section class="pcard"><div class="wnav"><button class="lnk" data-mw="-7" aria-label="Previous week">‹</button><span>Week of <b>${fmt(dateOf(mon))}</b></span><button class="lnk" data-mw="7" aria-label="Next week">›</button></div>
   <div class="wkd">${days}</div>
@@ -1019,7 +1042,10 @@ function paintMap(){
   if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
   D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
-  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off?1:0;ft.properties.c=off?'#1c2231':MCOL[s];ft.properties.k=!off&&(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
+  const cm=state.mapMode==='detailed'?mcolor:'avail',wc=cm==='who'?whoCols():null;
+  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off&&(state.mapMode!=='detailed'||mcolor==='avail')?1:0;const fi=ft.properties.f,bs=cm==='busy'?busyShare(fi):0;
+    ft.properties.c=off?'#1c2231':cm==='busy'?(bs<0?MCOL.n:BUSY.find(b=>bs<b[0])[1]):cm==='who'?whoColor(fi,s,wc):MCOL[s];
+    ft.properties.k=off?0:cm==='busy'?(bs>=.5?1:0):(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
   countView();
 }
@@ -1096,7 +1122,7 @@ async function openMap(){
           const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
           pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhoq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
-      map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
+      map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null||mcolor==='who')paintMap()}});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
       // At street level (zoom 14+) the card always counts what is on screen, however the camera got there.
       // Moves the page makes (a borough button, a field, 3D/2D) set progMove first. Any other move
@@ -1144,6 +1170,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
   if(t.dataset.mpri){mpri=!mpri;mhold=null;AREA=null;$('#mboro').innerHTML=boroBtns();renderCard();paintMap();return}
   if(t.dataset.mm){state.mapMode=t.dataset.mm;saveState();renderMap(true);return}
+  if(t.dataset.mc){mcolor=t.dataset.mc;renderMap(true);paintMap();return}
   if(t.dataset.who){mwho=t.dataset.who;renderMap(false);return}
   if(t.dataset.ho!==undefined){const o=+t.dataset.ho;mhold=mhold===o?null:o;renderCard();paintMap();return}
   if(t.id==='hmore'){mmore=!mmore;renderCard();return}
