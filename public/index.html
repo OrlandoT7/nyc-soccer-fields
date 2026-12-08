@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC Soccer Fields</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2024%22%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2230%22%20height%3D%2222%22%20rx%3D%223%22%20fill%3D%22%2315803d%22/%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.3%22%3E%3Crect%20x%3D%222.5%22%20y%3D%222.5%22%20width%3D%2227%22%20height%3D%2219%22%20rx%3D%221%22/%3E%3Cpath%20d%3D%22M16%202.5v19%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2212%22%20r%3D%223.4%22/%3E%3Cpath%20d%3D%22M2.5%207.5h4.5v9H2.5M29.5%207.5H25v9h4.5%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2212%22%20r%3D%22.9%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E">
+<meta name="claude:search" content="A planner for NYC Parks fields that allow soccer, which finds a weekly time slot free across a whole season. Pick a season, a weekday and a time window; every field is ranked by how many weeks the slot is open, with a typical-day bar showing free, booked and dark hours, a week-by-week strip, the permit holders on blocked weeks, and a tilted 3D map of parks and fields coloured by availability. Dark navy planning tool in the style of a field-availability finder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a dense, calm planning instrument for league operations
+   IDEA a season fixture board read across, plus the city's pitches raised off the map
+   PICTURE per field: a typical-day bar (free, booked, dark) and a week strip; a 3D map of fields
+   COLOUR night navy ground, pitch green free, signal red booked, sky blue home organisation, deep navy dark
+   TYPE Geist for text, Geist Mono for clock times and counts; one small scale, slate for secondary text
+   LAYOUT Find: controls strip, board left, sticky field detail right. Map: controls, full map, overlay card. One column under 900px */
+:root{color-scheme:dark;--bg:#0b1120;--panel:#0f172a;--panel2:#131d33;--line:#1e293b;--ink:#e2e8f0;--mute:#94a3b8;--free:#34d399;--held:#e5484d;--ours:#6d73a6;--ours-ink:#c3c7ea;--brand:#505673;--dark:#2a2d35;--x1:#1b1d23;--x2:#24272e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:12px max(3vw,16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{margin:0;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.nav{display:flex;gap:4px}
+.nav a{color:var(--mute);text-decoration:none;padding:6px 14px;border-radius:999px;min-height:36px;display:inline-flex;align-items:center}
+.nav a[aria-current=page]{background:#ffffff14;color:#fff}
+.fresh{width:100%;color:var(--mute);font-size:12.5px;margin-top:-2px}
+.ctl{padding:10px max(3vw,16px) 12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;border-bottom:1px solid var(--line)}
+.grp{display:flex;flex-direction:column;gap:4px}
+.grp>label,.lab{font-size:12px;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true],.chip[aria-pressed=true]{background:color-mix(in srgb,var(--free) 14%,var(--panel));border-color:color-mix(in srgb,var(--free) 55%,transparent);color:#d1fae5}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,.frow:focus-visible{outline:2px solid var(--free);outline-offset:2px}
+select,input[type=date]{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:36px;font-size:16px}
+input[type=range]{accent-color:var(--free);width:140px}
+.rng{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-size:14px}
+.find{max-width:1000px;margin:0 auto;padding:28px 20px 64px}
+.hero{display:flex;flex-direction:column;gap:12px;margin-bottom:22px}
+.hpill{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#a7f3d0;border:1px solid color-mix(in srgb,var(--free) 35%,transparent);background:color-mix(in srgb,var(--free) 8%,transparent);border-radius:999px;padding:4px 12px}
+.h1{font-size:clamp(34px,5.4vw,52px);line-height:1.04;letter-spacing:-.03em;margin:4px 0 0;font-weight:600}
+.lede{color:var(--mute);font-size:16.5px;max-width:58ch;margin:0}
+.search{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0 14px;color:var(--mute)}
+.search:focus-within{border-color:color-mix(in srgb,var(--free) 60%,transparent)}
+.search input{flex:1;border:0;background:none;outline:none;min-height:52px;font-size:16px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips .lab{width:100%}
+.chip.sm{min-height:30px;padding:3px 10px;font-size:12.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.row .tg button{font-size:13px;padding:6px 11px}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;font-size:13px;color:var(--mute);margin:6px 0 8px}
+.park{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin:0 0 12px;overflow:hidden}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ph h3{margin:0;font-size:17px;font-weight:600}
+.acts{display:flex;gap:6px;flex:none}
+.btn.sm{min-height:32px;padding:4px 12px;font-size:13px;border-radius:999px}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:6px 20px;padding:12px 16px;border-top:1px solid var(--line);cursor:pointer}
+.frow:first-of-type{border-top:0}
+.frow:hover{background:#ffffff06}
+.frow[aria-expanded=true]{background:var(--panel2)}
+.fn2{display:flex;align-items:center;gap:8px;font-weight:500;flex-wrap:wrap}
+.fr .line{margin-top:0;font-size:13.5px}
+.fr .day{margin-top:6px}
+.wkrow{display:flex;align-items:center;gap:10px;margin-top:6px}.wkrow .strip{flex:1}
+.wkn{font-size:12px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}.wkn b{color:var(--ink);font-weight:600}
+.fdet{background:var(--panel2);padding:4px 16px 14px;border-top:1px dashed var(--line)}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:4px}
+.dlc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
+.dlc.soon{border-color:color-mix(in srgb,#f59e0b 55%,transparent)}
+.dlk{font-weight:600}.dld{color:var(--mute)}.dls{margin-top:4px;display:flex;align-items:center;gap:6px}.dlc.soon .dls b{color:#fcd34d}
+.dlsrc{align-self:flex-start;font-size:12px}
+.fy{display:grid;grid-template-columns:2.4em 8.6em 11.5em minmax(0,1fr);align-items:baseline;gap:4px 8px;font-size:13.5px;padding:2px 0}
+.fyd{font-weight:600}
+.tag{font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid}
+.tag.ap{color:var(--ours-ink);border-color:color-mix(in srgb,var(--ours) 60%,transparent);background:color-mix(in srgb,var(--ours) 18%,transparent)}
+.fi{width:18px;height:18px;vertical-align:-4px;flex:none}.chip .fi{margin-right:4px}
+.tag.pe{color:#fcd34d;border-color:color-mix(in srgb,#f59e0b 45%,transparent);background:color-mix(in srgb,#f59e0b 10%,transparent)}
+.dh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding-top:8px}.dh b{font-size:17px}
+.head{font-size:clamp(20px,2.3vw,27px);font-weight:600;line-height:1.15;letter-spacing:-.015em;margin:2px 0 4px;text-wrap:balance}
+.head b{color:var(--free);font-weight:600}
+.sub{color:var(--mute);font-size:13px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.key{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.note{font-size:12.5px;color:var(--mute)}
+.boro{margin:22px 0 10px;font-size:13px;font-weight:600;color:var(--mute);display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:4px}
+.boro:first-child{margin-top:4px}
+.boro span:first-child{color:var(--ink);font-size:15px}
+.board{display:flex;flex-direction:column;gap:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer}
+.card:hover{border-color:#2c3a55}
+.card[aria-current=true]{border-color:color-mix(in srgb,var(--free) 65%,transparent);background:var(--panel2)}
+.ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px}
+.nm{font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.nm small{font-weight:400;color:var(--mute)}
+.lnk{border:0;background:none;color:var(--mute);font-size:12.5px;padding:2px 4px;cursor:pointer;border-radius:6px}
+.lnk:hover{color:var(--ink);background:#ffffff10}
+.tags{color:var(--mute);font-size:12.5px}
+.score{grid-row:span 2;text-align:right;font-variant-numeric:tabular-nums;align-self:start}
+.score .pc{font-size:22px;font-weight:600;line-height:1.1}
+.score .wk{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:10px;font-size:14px}
+.line .st{font-weight:500}
+.line .then{color:var(--mute);font-size:12.5px}
+.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
+.bl{font-size:11.5px;color:var(--mute);white-space:nowrap}
+.day{position:relative;height:8px;border-radius:4px}
+.slot{position:absolute;top:-3px;bottom:-3px;border:1.5px solid #fff;border-radius:4px;pointer-events:none}
+.strip{display:flex;gap:3px}
+.c{flex:1;height:8px;border-radius:3px;background:var(--held)}
+.c.f{background:var(--free)}.c.o{background:var(--ours)}.c.d{background:var(--dark)}
+.c.p{background:#f59e0b}.c.n{background:var(--x1)}
+.fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#fcd34d}.fyb+.fyb{margin-top:12px}
+.c.x{background:repeating-linear-gradient(135deg,var(--x1) 0 3px,var(--x2) 3px 6px)}
+.btn{color:var(--ink);border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.pri{background:var(--free);color:#052e1f;border-color:var(--free);font-weight:600}
+.side{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel h2{font-size:16px;margin:0 0 2px;font-weight:600}
+.wk{list-style:none;margin:10px 0 0;padding:0}
+.wk li{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.wk .dt{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.wk .tx{grid-column:2;color:var(--mute);font-size:12.5px}
+.wk .tx b{color:var(--ink);font-weight:500}
+.ticks{position:relative;height:16px;font-size:11px;color:var(--mute);margin:2px 0 0 calc(5.6em + 10px)}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+.load{padding:60px max(3vw,16px);color:var(--mute)}
+.pill{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
+.pill button{border:0;background:none;cursor:pointer;color:var(--mute);min-width:28px;min-height:28px}
+.mapv{position:relative;height:520px}
+#mapbox{position:absolute;inset:0;background:#081020}
+.ov{position:absolute;z-index:2;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px)}
+#mpan{top:12px;left:12px;width:270px;max-height:calc(100% - 24px);overflow:auto;padding:14px}
+#mcard{top:12px;right:54px;width:min(350px,calc(100% - 66px));max-height:calc(100% - 24px);overflow:auto;padding:14px}
+.eyebrow{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.eyebrow a{text-transform:none;letter-spacing:0;text-decoration:none}
+.fn{font-size:21px;font-weight:600;margin:2px 0 4px;line-height:1.2}
+.mh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lg{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12.5px}
+.stat{background:var(--panel2);border-radius:10px;padding:10px 12px;margin:12px 0 0;font-size:14px}
+.sa{display:flex;align-items:center;gap:8px;font-weight:500}
+.wk7{margin-top:4px}
+.wrow{display:grid;grid-template-columns:2.6em minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;padding:4px 0;font-size:12.5px;color:var(--mute);cursor:pointer;text-align:left}
+.wrow:disabled{cursor:default;opacity:.5}.wrow.on{color:var(--free)}
+.wbar{position:relative;height:7px;border-radius:4px;display:block}
+.tick{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
+.who{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.tg{display:flex;background:var(--panel2);border-radius:999px;padding:3px}
+.tg button{border:0;background:none;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute);cursor:pointer;white-space:nowrap}
+.tg button[aria-pressed=true]{background:#fff;color:#0b1120}
+.big{margin-top:8px;color:var(--mute);font-size:13px}.big b{font-size:24px;color:var(--ink);font-weight:600;margin-right:4px}
+.hb{height:9px;border-radius:5px;display:flex;overflow:hidden;margin:8px 0 0}.hb i{height:100%}
+.hl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;font-size:12.5px;padding:5px 0 0}
+.hl i{grid-column:1/-1;height:3px;border-radius:2px;margin-top:3px}
+.cnt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+.cnt div{background:var(--panel2);border-radius:10px;padding:8px 4px;text-align:center}
+.cnt b{display:block;font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.cnt small{font-size:10px;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+.wnav{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute)}.wnav b{color:var(--ink);font-weight:500}
+.wnav .lnk{font-size:18px;min-width:32px;min-height:32px}
+.wkd{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
+.wkd button{border:0;background:none;border-radius:8px;padding:4px 0;font-size:10.5px;color:var(--mute);cursor:pointer;display:flex;flex-direction:column;align-items:center}
+.wkd button b{font-size:14px;color:var(--ink);font-weight:500}
+.wkd button[aria-pressed=true]{background:var(--free);color:#052e1f}.wkd button[aria-pressed=true] b{color:#052e1f}
+.wkd button:disabled{opacity:.3;cursor:default}
+.jd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
+.jd input{font-size:13px;min-height:32px;padding:3px 8px}
+.tmr{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+#mtl{font:500 22px ui-monospace,SFMono-Regular,Menlo,monospace}
+.tmr .chip{min-height:30px;padding:3px 12px;font-size:13px;color:var(--free)}
+.sl{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
+.play{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:#fff;color:#0b1120;cursor:pointer;font-size:13px}
+#mt{width:100%;margin:12px 0 2px}
+.mm{position:absolute;z-index:2;top:12px;left:294px;border:1px solid var(--line)}
+#mapv.simple #mpan{top:auto;bottom:12px;width:300px}
+#mapv.simple .mm{top:auto;bottom:12px;left:324px}
+#mapv.simple #mcard{left:12px;right:auto;max-height:calc(100% - 290px)}
+#mpan.split{background:none;border:0;backdrop-filter:none;padding:0;display:flex;flex-direction:column;gap:10px;overflow:visible}
+.pcard{background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:16px;padding:16px;backdrop-filter:blur(8px)}
+#mkey{bottom:12px;left:324px;width:290px;padding:14px 16px}
+#mapv.simple .mm{left:626px}
+.kh{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}.kh b{font-size:15px}
+.mapv .lg{font-size:13.5px;font-weight:600;gap:9px 14px}.mapv .lg .sw{width:14px;height:14px;border-radius:4px}
+.cnt b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:500}
+.cnt b.h{color:#fb7185}.cnt b.x{color:#94a3b8}.cnt div{padding:10px 4px;border-radius:12px}
+.stat{border-radius:12px;padding:11px 13px}.stat .sa .h{color:#fb7185}.stat .sa .x,.stat .sa .d{color:#a5b4fc}
+.mapv .wbar{height:8px;border-radius:5px}.mapv .wrow{padding:5px 0;font-size:13px}
+#mt{appearance:none;-webkit-appearance:none;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--free) var(--p,0%),#26304a var(--p,0%));accent-color:auto}
+#mt::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent);cursor:pointer}
+#mt::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent)}
+.mb{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px)}
+.mb button{padding:6px 12px;font-size:12.5px}
+.tg .tgs{width:1px;align-self:stretch;margin:4px 3px;background:var(--line)}
+.mapv .maplibregl-popup .maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:13px Geist,system-ui,sans-serif}
+.mapv .maplibregl-popup-tip{display:none}
+@media(max-width:900px){#mkey{display:none}.mb{top:auto;bottom:calc(42% + 16px);max-width:calc(100% - 16px);overflow-x:auto}#mpan.split{gap:6px}.frow{grid-template-columns:minmax(0,1fr)}.mapv{height:80vh}.mm{display:none}#mapv.simple #mpan,#mpan{top:auto;bottom:8px;left:8px;right:8px;width:auto;max-height:42%}#mcard,#mapv.simple #mcard{top:8px;left:8px;right:8px;width:auto;max-height:46%}.mtg{bottom:auto;top:60%}}
+@media(max-width:600px){.score .pc{font-size:18px}.card{padding:10px}.bl{display:none}.bars{grid-template-columns:minmax(0,1fr)}}
+/* Type pass, after soccerfields.fyi: Geist and Geist Mono, a tight scale, slate for everything secondary. */
+:root{--ink:#e6eaf2;--mute:#94a3b8;--faint:#64748b;--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-feature-settings:"tnum" 1}
+.brand h1{font-size:16px;letter-spacing:-.025em}
+.nav a{font-size:14px;min-height:32px;padding:5px 12px}.nav a[aria-current=page]{background:#ffffff12}
+.fresh{font-size:12px;color:var(--faint)}
+.h1{letter-spacing:-.035em}.lede{font-size:16px}
+.note,.tags,.lab,.grp>label{font-size:12px}
+.meta{font-size:13px}.meta .note{color:var(--faint);font-size:11.5px}
+.ph h3{font-size:16px;letter-spacing:-.01em}.ph .note{font-size:13px;color:var(--mute)}
+.fn2{font-size:15px;font-weight:500;color:#fff;letter-spacing:-.005em}
+.frow .note,.frow .tags{color:var(--faint)}
+.line{font-size:13px}.line .then{font-size:11.5px;color:var(--faint)}
+.chip,.seg button{font-size:13px}.chip.sm{font-size:12px}
+.eyebrow{font-size:12px;font-weight:500;letter-spacing:.05em;color:var(--faint)}
+.fn{font-size:20px;letter-spacing:-.015em}
+.pcard .fn,#mkey .kh b,.simple #mpan>b{font-size:15px}
+.mapv .lg{font-size:12.5px;font-weight:600}
+.stat{font-size:13px}.sa{font-size:13.5px}
+.mapv .wrow{font-size:12px}.hl{font-size:12.5px}.big{font-size:12.5px}.big b{font-size:26px;letter-spacing:-.02em}
+#mtl{font:400 20px var(--mono);letter-spacing:-.01em}
+.cnt b{font-family:var(--mono);font-weight:400}.cnt small{font-size:10px;letter-spacing:.07em;color:var(--faint)}
+.ticks{font:10px var(--mono);color:var(--faint)}
+.wkn,.score .pc,.dld{font-family:var(--mono)}.score .pc{font-weight:500}
+.dlc{font-size:12.5px}.dlk{font-size:13px}
+.mapv .maplibregl-popup .maplibregl-popup-content{font:12.5px Geist,system-ui,sans-serif}
+.hlb{width:100%;border:0;background:none;color:inherit;text-align:left;cursor:pointer;border-radius:8px;padding:6px 6px 4px;margin:0 -6px;width:calc(100% + 12px)}
+.hlb:hover{background:#ffffff08}.hlb.on{background:#ffffff10;outline:1px solid #ffffff20}
+#mcard .hb{height:10px;margin-top:10px}
+.hb{background:#334155}
+#tl summary{list-style:none;display:flex;gap:14px;align-items:center;cursor:pointer;margin-top:2px}
+#tl summary::-webkit-details-marker{display:none}
+#tl summary .lnk::before{content:'▸ ';font-size:10px}#tl[open] summary .lnk::before{content:'▾ '}
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px 12px;margin-top:8px}
+.tlrows{position:relative}
+.tlr{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;height:34px}
+.tll{font-size:12.5px;font-weight:500}
+.tlt{position:relative;height:100%;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/13 - 1px),#ffffff08 calc(100%/13 - 1px) calc(100%/13))}
+.tlb{position:absolute;border-radius:5px;overflow:hidden;white-space:nowrap}
+.tlb.app{top:5px;height:18px;font-size:10.5px;font-weight:600;color:#0b1120;padding:1px 6px;line-height:16px}
+.tlb.play{bottom:3px;height:4px;background:#334155}
+.tlf{position:absolute;top:2px;width:2px;height:24px;margin-left:-1px;background:#fff;border-radius:1px;box-shadow:0 0 0 1px #0b1120}
+.tlnow{position:absolute;top:-4px;bottom:-4px;width:0;border-left:1.5px dashed #fbbf24;pointer-events:none}
+.tlnow span{position:absolute;top:-14px;left:-14px;font-size:10px;color:#fbbf24;font-family:var(--mono)}
+.tlm{position:relative;height:16px;margin-left:7.5em;font:10px var(--mono);color:var(--faint)}
+.tlm span{position:absolute;top:2px;transform:translateX(2px);white-space:nowrap}
+.sw.pl{height:4px}
+.fyx{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ours) 16%,transparent);border:1px solid color-mix(in srgb,var(--ours) 40%,transparent);font-size:12.5px}
+.fyx b{font-family:var(--mono);font-weight:500;font-size:14px;color:var(--ours-ink)}.fyx b.pe{color:#fcd34d}
+#mcard .mh .tg button{padding:4px 9px;font-size:11.5px}
+/* Hover tooltip */
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 10px 30px #0007;max-width:300px}
+.tph{font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:3px}
+.tpl{display:flex;align-items:center;gap:6px}.tpt{font-family:var(--mono);font-size:12px;color:var(--mute);margin-left:auto;padding-left:10px}.tpw{color:var(--mute)}
+.day,.wbar,.fwb,.c,.tlb,.tlf{cursor:crosshair}
+.c:hover{outline:1.5px solid var(--ink);outline-offset:1px}
+/* Home organisation's time */
+.fyh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.wd{font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:6px;color:var(--ours-ink);background:color-mix(in srgb,var(--ours) 22%,transparent)}
+.wd.p{color:#fcd34d;background:color-mix(in srgb,#f59e0b 16%,transparent)}
+.tmr2{font-family:var(--mono);font-size:13px;font-weight:500}
+.fyh .tag{font-size:11px;padding:0 7px}.fyh .then{margin-left:auto;font-size:11.5px;color:var(--faint)}
+.fyb .day{margin-top:7px}
+.fwk{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:4px 0 16px}
+.fwt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.fwt b{font-size:15px}
+.ftl{grid-template-columns:repeat(5,1fr)}.ftl b.o{color:var(--ours-ink)}.ftl b.pe{color:#fcd34d}.ftl b{font-size:20px}
+.fwr{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;height:22px}
+.fwl{font:500 11px var(--mono);color:var(--mute);text-transform:uppercase}.fwr.off .fwl{color:var(--faint)}
+.fwb{height:14px;border-radius:5px}
+@media(max-width:600px){.ftl{grid-template-columns:repeat(3,1fr)}}
+/* Light mode: same layout, light surfaces, darker text colours so every label keeps its contrast. The map canvas stays dark. */
+@media (prefers-color-scheme: light){
+:root{color-scheme:light;--bg:#f5f7fb;--panel:#ffffff;--panel2:#f0f3f8;--line:#e2e7ef;--ink:#0f172a;--mute:#475569;--faint:#64748b;--ours-ink:#434a8c;--dark:#94a3b8;--x1:#e4e8ef;--x2:#d3d9e3}
+.nav a[aria-current=page]{background:#0f172a0f;color:#0f172a}
+.seg button[aria-pressed=true],.chip[aria-pressed=true]{color:#065f46;background:color-mix(in srgb,var(--free) 16%,#fff)}
+.hpill{color:#047857}
+.frow:hover,.hlb:hover{background:#0f172a06}.lnk:hover{background:#0f172a0d}.hlb.on{background:#0f172a0a;outline-color:#0f172a24}
+.dlc.soon .dls b,.tag.pe,.fyl .st.p,.fyx b.pe,.wd.p,.ftl b.pe{color:#b45309}
+.f{color:#047857}.h{color:#dc2626}.d,.x{color:var(--mute)}
+.cnt b.h,.stat .sa .h{color:#e11d48}.cnt b.x{color:#64748b}.stat .sa .x,.stat .sa .d{color:#4338ca}
+.fn2{color:#0f172a}
+.slot{border-color:#0f172a}.tick{background:#0f172a}
+.tg button[aria-pressed=true]{background:#0f172a;color:#fff}
+.play{background:#0f172a;color:#fff}
+#mt{background:linear-gradient(90deg,var(--free) var(--p,0%),#dfe4ec var(--p,0%))}
+#mt::-webkit-slider-thumb{background:#0f172a}#mt::-moz-range-thumb{background:#0f172a}
+.tlt{background:repeating-linear-gradient(90deg,transparent 0 calc(100%/13 - 1px),#0f172a0d calc(100%/13 - 1px) calc(100%/13))}
+.tlf{background:#0f172a;box-shadow:0 0 0 1px #fff}.tlb.play,.sw.pl{background:#cbd5e1!important}
+.tlnow{border-left-color:#d97706}.tlnow span{color:#b45309}
+.tip{box-shadow:0 10px 30px #0f172a26}
+.ov,.pcard{background:color-mix(in srgb,#fff 96%,transparent)}
+.mm,.mb{background:#ffffffee}
+.btn.pri{color:#052e1f}
+}
+#mcard .mh:has(.who3){flex-wrap:wrap}#mcard .who3{width:100%;margin-top:6px}#mcard .who3 button{flex:1;padding:5px 6px;font-size:12px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg width="30" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24"><rect x="1" y="1" width="30" height="22" rx="3" fill="#15803d"/><g fill="none" stroke="#fff" stroke-width="1.3"><rect x="2.5" y="2.5" width="27" height="19" rx="1"/><path d="M16 2.5v19"/><circle cx="16" cy="12" r="3.4"/><path d="M2.5 7.5h4.5v9H2.5M29.5 7.5H25v9h4.5"/></g><circle cx="16" cy="12" r=".9" fill="#fff"/></svg><h1>NYC Soccer Fields</h1></div>
+  <nav class="nav"><a href="#" id="navFind" aria-current="page">Find a field</a><a href="#map" id="navMap">Map</a></nav>
+  <div class="fresh" id="fresh">Loading NYC Parks field data…</div>
+</header>
+<div class="load" id="load">Loading field data…</div>
+<main class="find" id="find" hidden><section class="hero" id="ctl"></section><section id="list"></section></main>
+<div class="mapv" id="mapv" hidden><div id="mapbox"></div><aside class="ov" id="mpan"></aside><aside class="ov" id="mkey" hidden></aside><div class="tg mb" id="mboro"></div><div class="tg mm" id="mmode"></div><aside class="ov" id="mcard" hidden></aside></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DAYL=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const BORO={M:'Manhattan',B:'Brooklyn',Q:'Queens',X:'Bronx',R:'Staten Island'};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const D0=480,D1=1380,SEG=15,NSEG=(D1-D0)/SEG;
+const COL={f:'#34d399',h:'#e5484d',o:'#6d73a6',p:'#f59e0b',d:'#2a2d35',x:'#1d2027'};
+// Follow the computer's light or dark setting. Only the two "off" shades change:
+// near-black dark/closed would read as heavy ink on a white page.
+const LIGHT=matchMedia('(prefers-color-scheme: light)');
+const setPalette=()=>Object.assign(COL,LIGHT.matches?{d:'#94a3b8',x:'#dfe4ec'}:{d:'#2a2d35',x:'#1d2027'});setPalette();
+// Who the page is for. config.json is optional: without a home organisation the page is a
+// plain finder for any group, and every "our time" feature stays hidden.
+let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:''},ORG='',HAS=false,FI='';
+const tm=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),mm=m%60;return `${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'AM':'PM'}`};
+const dur=m=>m>=60?`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`:`${m} min`;
+const surfKind=s=>/synthetic/i.test(s)?'Turf':/natural/i.test(s)?'Grass':s||'Unknown';
+let D,G,base,byFD,heldFD,oursFD,worksFD,LINK,res=[],shown=40,sel=null,parkSel=null,view='find';
+const KEY='fieldPlanner.v1';
+const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const dayIdx=dt=>Math.round((dt-base)/864e5);
+const dateOf=i=>new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
+const fmt=dt=>`${DAYS[dt.getDay()]} ${dt.getDate()} ${MON[dt.getMonth()]}`;
+
+async function getJSON(url,label){
+  const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+  const rd=r.body.getReader();let got=0,parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(label)$('#load').textContent=`${label}… ${(got/1048576).toFixed(1)} MB`}
+  const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+function index(){
+  base=parseD(D.rangeStart);byFD=new Map();heldFD=new Map();oursFD=new Map();
+  const put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
+  for(const [f,d,s,e] of D.free)put(byFD,f*1000+d,[s,e]);
+  // Parks files closures and turf maintenance as permits; they close the field, nobody holds it.
+  const WORKS=new Set(D.types.map((t,i)=>/mainten|turf care|closure/i.test(t)?i:-1).filter(i=>i>=0));
+  worksFD=new Map();
+  for(const h of D.held)put(WORKS.has(h[5])?worksFD:heldFD,h[0]*1000+h[1],h);
+  // A full pitch and its A/B halves share ground: a booking on one blocks the other.
+  LINK=new Map();const byPark=new Map();
+  D.fields.forEach((f,i)=>{const m=byPark.get(f.p)||new Map();m.set(f.id,i);byPark.set(f.p,m)});
+  const link=(a,b)=>{if(!LINK.has(a))LINK.set(a,[]);LINK.get(a).push(b)};
+  for(const m of byPark.values())for(const [id,i] of m){if(!/[AB]$/.test(id))continue;const b=m.get(id.slice(0,-1));
+    if(b!==undefined){link(i,b);link(b,i)}}
+  for(const o of D.ours)put(oursFD,o[0]*1000+o[1],o);
+}
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,lit:false,full:false,mapMode:'simple'});
+let state;
+function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3)return {...defaults(),...s.st}}catch(e){}return defaults()}
+function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
+function range(){
+  if(state.season>=0&&D.seasons[state.season]){const s=D.seasons[state.season];return [parseD(s.start),parseD(s.end),s.name]}
+  return [parseD(state.from),parseD(state.to),`${fmt(parseD(state.from))} – ${fmt(parseD(state.to))}`];
+}
+// One field on one date: the state of each 15-minute segment of the playing day,
+// and of the searched slot. Unlit fields go dark at dusk.
+// The minutes a search covers on day d. All day: any free hour, weeknights from 6 PM.
+const WEEKNIGHT=1080;
+function nowMin(){const n=new Date();return Math.max(D0,Math.min(D1-SEG,Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG))}
+function win(d){
+  if(state.mode==='pick')return [state.s,state.e];
+  if(state.mode==='now'){const t=nowMin();return [t,t+SEG]}
+  const wd=dateOf(d).getDay();return [wd>0&&wd<6?WEEKNIGHT:D0,D1];
+}
+function freeRuns(segs,S,E,min=60){
+  const out=[],i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG));let i=i0;
+  while(i<i1){if(segs[i]!=='f'){i++;continue}let j=i;while(j<i1&&segs[j]==='f')j++;if((j-i)*SEG>=min)out.push([D0+i*SEG,D0+j*SEG]);i=j}
+  return out;
+}
+function dayOf(fi,d){
+  const f=D.fields[fi],k=fi*1000+d,dk=f.lit?1440:D.dusk[d];
+  const free=(byFD.get(k)||[]).map(([a,b])=>[a,Math.min(b,dk)]).filter(([a,b])=>b>a);
+  const L=LINK.get(fi)||[],get=M=>L.length?[...(M.get(k)||[]),...L.flatMap(g=>M.get(g*1000+d)||[])]:(M.get(k)||[]);
+  const held=get(heldFD),ours=get(oursFD),works=get(worksFD);
+  const at=(a,b)=>{
+    const o=ours.filter(x=>x[2]<b&&x[3]>a),h=held.filter(x=>x[2]<b&&x[3]>a);
+    if(o.length||h.some(x=>x[6]))return 'o';if(works.some(x=>x[2]<b&&x[3]>a))return 'x';if(h.length)return 'h';
+    if(free.some(([p,q])=>p<=a&&q>=b))return 'f';
+    return !f.lit&&b>dk?'d':'x';
+  };
+  const segs=[];for(let i=0;i<NSEG;i++)segs.push(at(D0+i*SEG,D0+(i+1)*SEG));
+  const [S,E]=win(d),i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG)),ws=segs.slice(i0,i1);
+  const fm=freeRuns(segs,S,E).reduce((t,[a,b])=>t+b-a,0);
+  let st=at(S,E);
+  if(state.mode==='all')st=fm?'f':ws.includes('o')?'o':ws.includes('h')?'h':ws.filter(x=>x==='d').length>ws.length/2?'d':'x';
+  let j=i0;while(j<NSEG&&segs[j]==='f')j++;
+  return {fi,d,dk,segs,S,E,fm,until:segs[i0]==='f'?D0+j*SEG:0,st,held:held.filter(x=>x[2]<E&&x[3]>S),ours:ours.filter(x=>x[2]<E&&x[3]>S),works:works.filter(x=>x[2]<E&&x[3]>S),allWorks:works,allHeld:held,allOurs:ours};
+}
+// The home organisation's own time on a field across the season: approved permits (issued,
+// held by it) and requests still in progress, grouped by weekday, hours, status and request.
+// NYC Parks adult hourly fees, from "Requesting a Field, Court, and Athletic
+// Tournament Permit" (nycgovparks.org/permits/field-and-court/request/priorities), read 2026-12-08.
+const LIGHT_FEE=15;
+function rateOf(f){const s=f.surf||'';return /Large|Full/.test(s)||(s==='Synthetic'&&f.full)?41:/Synthetic/.test(s)?28:/Natural/.test(s)?24:/Asphalt/.test(s)?20:null}
+function costOf(fi,d,a,b){const f=D.fields[fi],R=rateOf(f);if(R==null)return null;
+  const lit=f.lit?Math.max(0,b-Math.max(a,D.dusk[d])):0;return (b-a)/60*R+lit/60*LIGHT_FEE}
+const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const orgOn=(h,fi)=>D.orgs[h[4]]+(h[0]!==fi?` (on ${D.fields[h[0]].id})`:'');
+// The application windows, from the same NYC Parks page: fixed calendar dates every year.
+const WINDOWS=[['Spring/Summer','Renewals',[11,15],[12,14]],['Spring/Summer','New applications',[12,30],[1,30]],['Spring/Summer','Remaining period',[3,17],[8,23]],
+  ['Fall','Renewals',[4,15],[5,14]],['Fall','New applications',[5,30],[6,30]],['Fall','Remaining period',[8,15],[11,23]],
+  ['Winter','Renewals',[9,15],[10,14]],['Winter','New applications',[10,21],[11,8]],['Winter','Remaining period',[11,18],[3,23]]];
+// The same NYC Parks table drawn as a year: one row per season played, its three
+// application windows as bars, its play dates as a line, today, and the home organisation's filings.
+const PLAY={'Spring/Summer':[[4,1],[8,31]],'Fall':[[9,1],[11,30]],'Winter':[[12,1],[3,31]]};
+const KCOL={'Renewals':'#a5abe6','New applications':'#34d399','Remaining period':'#38bdf8'};
+let tlOpen=false;
+function timelineHTML(){
+  const now=new Date();now.setHours(0,0,0,0);
+  const t0=new Date(now.getFullYear(),now.getMonth()-1,1),t1=new Date(t0.getFullYear(),t0.getMonth()+13,1),span=t1-t0;
+  const x=d=>Math.max(0,Math.min(100,(d-t0)/span*100)),md=d=>`${MON[d.getMonth()]} ${d.getDate()}`;
+  const inst=(y,a,b)=>[new Date(y,a[0]-1,a[1]),new Date(b[0]<a[0]?y+1:y,b[0]-1,b[1])];
+  const bar=(s,e,cls,col,label,title)=>{if(e<t0||s>=t1)return '';const l=x(s),w=x(new Date(+e+864e5))-l;
+    return `<div class="tlb ${cls}" style="left:${l}%;width:${w}%${col?`;background:${col}`:''}" data-tip="${esc(title)}">${cls==='app'&&w>6?esc(label):''}</div>`};
+  const ys=[t0.getFullYear()-1,t0.getFullYear(),t0.getFullYear()+1];
+  const rows=Object.keys(PLAY).map(play=>{let h='';
+    for(const y of ys){const [ps,pe]=inst(y,...PLAY[play]);
+      const ld=d=>`${DAYS[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`,nd=(s,e)=>Math.round((e-s)/864e5)+1;
+      h+=bar(ps,pe,'play','',`Play`,`${play} ${play==='Winter'?y+1:y} play dates\n${ld(ps)} – ${ld(pe)}`);
+      for(const [pl,k,a,b] of WINDOWS)if(pl===play){const [s,e]=inst(y,a,b);const sy=play==='Fall'?s.getFullYear():play==='Winter'?(a[0]>=9?s.getFullYear()+1:s.getFullYear()):(a[0]>=4?s.getFullYear()+1:s.getFullYear());
+        h+=bar(s,e,'app',KCOL[k],k.split(' ')[0],`${k} · ${play} ${sy}\n${ld(s)} – ${ld(e)} (${nd(s,e)} days)${now>=s&&now<=e?`\nOpen now · ${nd(now,e)-1} days left`:now<s?`\nOpens in ${nd(now,s)-1} days`:'\nClosed'}`)}}
+    const by=new Map();
+    for(const [kd,day] of D.filed||[]){const t=new Date(day+'T00:00');if(t<t0||t>=t1)continue;
+      const ok=WINDOWS.some(([pl,k,a,b])=>pl===play&&(kd==='renew')===(k==='Renewals')&&ys.concat(t.getFullYear()).some(y=>{const [s,e]=inst(y,a,b);return t>=s&&t<=e}));
+      if(ok)by.set(day,(by.get(day)||0)+1)}
+    if(HAS)for(const [day,n] of by)h+=`<i class="tlf" style="left:${x(new Date(day+'T00:00'))}%" data-tip="${ORG} filed ${n} on ${fmt(new Date(day+'T00:00'))}"></i>`;
+    return `<div class="tlr"><span class="tll">${play}</span><div class="tlt">${h}</div></div>`}).join('');
+  const months=[...Array(13)].map((_,i)=>{const d=new Date(t0.getFullYear(),t0.getMonth()+i,1);return `<span style="left:${x(d)}%">${MON[d.getMonth()]}${d.getMonth()===0?` ${d.getFullYear()}`:''}</span>`}).join('');
+  const sw=(c,t,cls='')=>`<span class="key"><i class="sw ${cls}" style="background:${c}"></i>${t}</span>`;
+  return `<div class="tl"><div class="tlrows">${rows}<div class="tlnow" style="left:calc(7.5em + (100% - 7.5em) * ${x(now)/100})"><span>Today</span></div></div>
+  <div class="tlm">${months}</div>
+  <div class="sub" style="margin:10px 0 0">${sw(KCOL['Renewals'],'Renewals')}${sw(KCOL['New applications'],'New applications')}${sw(KCOL['Remaining period'],'Remaining period')}${sw('#334155','Play dates','pl')}${HAS?`<span class="key">${FI} ${ORG} filing (tick)</span>`:''}</div></div>`;
+}
+function deadlinesHTML(){
+  const now=new Date();now.setHours(0,0,0,0);const y0=now.getFullYear(),out=[];
+  for(const y of [y0-1,y0,y0+1])for(const [play,k,a,b] of WINDOWS){
+    const s=new Date(y,a[0]-1,a[1]),e=new Date(b[0]<a[0]?y+1:y,b[0]-1,b[1]);
+    const py=play==='Fall'?y:play==='Winter'?y+1:(a[0]>=4?y+1:y);
+    if(e>=now)out.push({play:`${play} ${py}`,k,s,e})}
+  out.sort((x,y)=>x.s-y.s);
+  const open=out.filter(w=>w.s<=now),next=out.filter(w=>w.s>now).slice(0,Math.max(1,3-open.length));
+  const days=(a,b)=>Math.round((b-a)/864e5),md=dt=>`${MON[dt.getMonth()]} ${dt.getDate()}`;
+  const filed=w=>{const kind=w.k==='Renewals'?['renew']:['copy','new'];
+    return (D.filed||[]).filter(([kd,day])=>{const t=new Date(day+'T00:00');return kind.includes(kd)&&t>=w.s&&t<=w.e}).length};
+  return `<div class="dl">${[...open,...next].map(w=>{const isOpen=w.s<=now,left=days(now,w.e);
+    return `<div class="dlc${isOpen&&left<=14?' soon':''}"><div class="dlk">${esc(w.k)} · ${esc(w.play)}</div><div class="dld">${md(w.s)} – ${md(w.e)}</div>
+    <div class="dls">${isOpen?`<b>Open</b> · ${left} day${left===1?'':'s'} left`:`Opens in ${days(now,w.s)} days`}</div>${isOpen&&HAS?`<div class="dls">${FI} ${ORG} filed ${filed(w)}</div>`:''}</div>`}).join('')}</div>
+    <details id="tl"${tlOpen?' open':''}><summary><span class="lnk">Application calendar</span><a class="note dlsrc" href="https://www.nycgovparks.org/permits/field-and-court/request/priorities" target="_blank" rel="noopener">Windows from NYC Parks ↗</a></summary>${timelineHTML()}</details>`;
+}
+function mineGroups(fi,lo,hi){
+  const m=new Map(),add=(d,a,b,st,no)=>{const wd=dateOf(d).getDay(),k=`${(wd+6)%7}|${a}|${b}|${st}|${no}`;
+    let g=m.get(k);if(!g){g={wd,a,b,st,no,dates:[]};m.set(k,g)}if(!g.dates.includes(d))g.dates.push(d)};
+  // A date Parks has issued is approved, whatever the sync last read off the
+  // request: the request number moves onto the approved entry instead.
+  for(let d=lo;d<=hi;d++){const k=fi*1000+d,ours=oursFD.get(k)||[],used=new Set();
+    for(const h of heldFD.get(k)||[])if(h[6]){const o=ours.find(o=>o[2]<h[3]&&o[3]>h[2]);if(o)used.add(o);add(d,h[2],h[3],'Approved',o?o[5]:'')}
+    for(const o of ours)if(!used.has(o))add(d,o[2],o[3],D.statuses[o[4]],o[5])}
+  return [...m.entries()].sort((x,y)=>x[0].localeCompare(y[0],undefined,{numeric:true})).map(e=>e[1]);
+}
+function mineLine(g,fi,lo,hi){
+  const ap=g.st==='Approved',k=ap?'o':'p',ds=g.dates;
+  // The typical day on these dates, with the home organisation's own slot drawn over it.
+  // Its other time those days is amber unless Parks has issued it.
+  const days=ds.map(d=>{const x=dayOf(fi,d),hf=(heldFD.get(fi*1000+d)||[]).filter(h=>h[6]);
+    return {...x,segs:x.segs.map((v,i)=>{if(v!=='o')return v;const t=D0+i*SEG+7;return hf.some(h=>h[2]<=t&&h[3]>t)?'o':'p'})}});
+  const ty=typical(days).map((x,i)=>{const t=D0+i*SEG;return t>=g.a&&t<g.b?k:x});
+  const wk=[];for(let d=lo;d<=hi;d++)if(dateOf(d).getDay()===g.wd)wk.push(d);
+  const hfd=holderFn(days);
+  const cells=wk.map(d=>{const on=ds.includes(d),x=dayOf(fi,d),busy=!on&&x.allHeld.filter(h=>!h[6]&&h[2]<g.b&&h[3]>g.a);
+    return `<span class="c ${on?k:busy.length?'':'n'}" data-tip="${esc(`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}\n${on?`${ORG} ${tm(g.a)}–${tm(g.b)} · ${g.st}`:busy.length?busy.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):'Not in this booking'}`)}"></span>`}).join('');
+  const hrs=(g.b-g.a)/60*ds.length,cost=rateOf(D.fields[fi])?ds.reduce((t,d)=>t+costOf(fi,d,g.a,g.b),0):0;
+  return `<div class="fyb"><div class="fyh"><span class="wd ${k}">${DAYS[g.wd]}</span><span class="tmr2">${tm(g.a)}–${tm(g.b)}</span><span class="tag ${ap?'ap':'pe'}">${esc(g.st)}</span>
+  <span class="then">${g.no?`#${g.no} · `:''}${fmt(dateOf(ds[0])).slice(4)} – ${fmt(dateOf(ds[ds.length-1])).slice(4)} · ${+hrs.toFixed(1)} hr${cost?` · ≈ ${usd(cost)}`:''}</span></div>
+  ${bar(ty,i=>{const t=D0+i*SEG,mine=t>=g.a&&t<g.b;return segTip(ty,i,mine?`${g.no?`Request #${g.no} · `:''}${g.st} · ${ds.length} dates`:ty[i]==='h'?hfd(i):'',`Most ${DAYL[g.wd]}s`)})}
+  <div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${ds.length}</b>/${wk.length} wks</span></div></div>`;
+}
+function compute(){
+  const [a,b]=range();const lo=Math.max(0,dayIdx(a)),hi=Math.min(D.dusk.length-1,dayIdx(b));
+  const dates=[];
+  if(state.mode==='now'){const t=todayIdx();if(t>=0&&t<D.dusk.length)dates.push(t)}
+  else for(let d=lo;d<=hi;d++)if(dateOf(d).getDay()===state.day)dates.push(d);
+  const q=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const all=[];
+  D.fields.forEach((f,fi)=>{
+    const p=D.parks[f.p];
+    if(state.boro&&p.boro!==state.boro)return;
+    if(state.boro==='M'&&state.hideRI&&p.code==='M104')return;
+    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;
+    if(parkSel!==null&&f.p!==parkSel)return;
+    if(q.length){const hay=`${p.name} ${f.id} ${p.nb} ${BORO[p.boro]} ${p.code}`.toLowerCase();if(!q.every(t=>hay.includes(t)))return}
+    if(state.mine){const fg=mineGroups(fi,lo,hi);
+      if(fg.length)all.push({fi,f,p,fg,w:[],nf:0,no:0,run:0,pc:0,score:fg.reduce((t,g)=>t+g.dates.length,0)});return}
+    const w=dates.map(d=>dayOf(fi,d));
+    const nf=w.filter(x=>x.st==='f').length,no=w.filter(x=>x.st==='o').length;
+    let run=0,cur=0;for(const x of w){cur=x.st==='f'?cur+1:0;run=Math.max(run,cur)}
+    const score=state.mode==='now'?(w[0]?w[0].until:0):w.reduce((t,x)=>t+x.fm,0);
+    all.push({fi,f,p,w,nf,no,run,score,pc:dates.length?nf/dates.length:0});
+  });
+  // Neighbourhood chips offer only places with a field in these results.
+  const shown_=all.filter(r=>state.mine||!state.freeOnly||r.nf>0);
+  const nbs=new Set(shown_.map(r=>r.p.nb));
+  res=shown_.filter(r=>!state.nb||r.p.nb===state.nb);res.nbs=nbs;
+  res.allCount=state.nb?all.filter(r=>r.p.nb===state.nb).length:all.length;
+  res.dates=dates;res.lo=lo;res.hi=hi;res.byFi=new Map(res.map(r=>[r.fi,r]));
+  // Fields grouped in their park; parks by borough, then most fields free every week.
+  const n=dates.length,byPark=new Map();
+  for(const r of res){let g=byPark.get(r.f.p);if(!g){g={p:r.p,pi:r.f.p,rows:[]};byPark.set(r.f.p,g)}g.rows.push(r)}
+  res.parks=[...byPark.values()];
+  for(const g of res.parks){g.rows.sort((x,y)=>y.pc-x.pc||y.score-x.score||y.run-x.run||x.f.id.localeCompare(y.f.id));g.every=g.rows.filter(r=>n&&r.nf===n).length;g.best=g.rows[0].pc}
+  res.parks.sort((x,y)=>(BORO[x.p.boro]||'~').localeCompare(BORO[y.p.boro]||'~')||y.every-x.every||y.best-x.best||x.p.name.localeCompare(y.p.name));
+}
+// The most common state of each segment across the weeks: the field's typical day.
+function typical(w){
+  const out=[];
+  for(let i=0;i<NSEG;i++){const c={};for(const x of w)c[x.segs[i]]=(c[x.segs[i]]||0)+1;out.push(Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'x')}
+  return out;
+}
+function barBG(segs,P=COL){
+  const st=[];segs.forEach((s,i)=>{const a=(i/NSEG*100).toFixed(2),b=((i+1)/NSEG*100).toFixed(2);st.push(`${P[s]} ${a}%`,`${P[s]} ${b}%`)});
+  return `linear-gradient(90deg,${st.join(',')})`;
+}
+const slotBox=()=>{const a=Math.max(0,(state.s-D0)/(D1-D0)*100),b=Math.min(100,(state.e-D0)/(D1-D0)*100);return b>a?`<span class="slot" style="left:${a}%;width:${b-a}%"></span>`:''};
+// Hover anywhere on a bar: what that stretch of the day is, its exact times, and who
+// holds it. A bar carries data-tf, an id into TIPS, called with the segment under the cursor.
+const TIPS=new Map();let tipN=0;
+const tipId=fn=>{TIPS.set(++tipN,fn);if(TIPS.size>4000)TIPS.delete(TIPS.keys().next().value);return tipN};
+const SNAME={f:'Free',h:'Booked',o:'',p:'',d:'Dark: not lit',x:'Closed',n:'No data'};
+function runAt(segs,i){let a=i,b=i;while(a>0&&segs[a-1]===segs[i])a--;while(b<NSEG-1&&segs[b+1]===segs[i])b++;return [D0+a*SEG,D0+(b+1)*SEG]}
+function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
+  return `${head?`<div class="tph">${esc(head)}</div>`:''}<div class="tpl"><i class="sw" style="background:${P[s]}"></i><b>${SNAME[s]||''}</b><span class="tpt">${tm(a)}–${tm(b)}</span></div>${who?`<div class="tpw">${esc(who)}</div>`:''}`}
+// Who is behind segment i of one real day.
+function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
+  if(s==='h'||s==='o'){const o=s==='o'&&x.allOurs.find(o=>o[2]<=t&&o[3]>t);if(o)return `${ORG} request #${o[5]} · ${D.statuses[o[4]]}`;
+    const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)} · ${tm(h[2])}–${tm(h[3])}`:''}
+  if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
+  if(s==='d')return `No lights after ${tm(x.dk)}`;return ''}
+function bar(segs,fn){return `<div class="day" style="background:${barBG(segs)}" data-tf="${tipId(fn)}"></div>`}
+function runsText(segs,holderAt){
+  const parts=[];let i=0;
+  while(i<NSEG){let j=i;while(j<NSEG&&segs[j]===segs[i])j++;const a=tm(D0+i*SEG),b=tm(D0+j*SEG),s=segs[i];
+    parts.push(`${s==='f'?'Free':s==='h'?(holderAt(i)||'Booked'):s==='o'?ORG:s==='d'?'Dark':'Closed'} ${a}–${b}`);i=j}
+  return parts.join(' · ');
+}
+// "Free until 10 PM" and what comes next, read off a day's segments at the slot start.
+function allDayLine(segs,S,E,holderAt){
+  const runs=freeRuns(segs,S,E),on=`on most ${DAYL[state.day]}s`;
+  if(runs.length){const tot=runs.reduce((t,[a,b])=>t+b-a,0);
+    return `<div class="line"><span class="st f">◷ Free ${runs.map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')} <span class="note">(${dur(tot)}) ${on}</span></span></div>`}
+  const i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG)),c={};
+  for(let i=i0;i<i1;i++){const h=segs[i]==='h'?holderAt(i):segs[i]==='o'?ORG:'';if(h)c[h]=(c[h]||0)+1}
+  const who=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+  return `<div class="line"><span class="st h">No free hour ${on}</span><span class="then">${esc(who?'Mostly '+who:'')}</span></div>`;
+}
+function statusLine(segs,holderAt,lit,most,S0=state.s){
+  const i0=Math.max(0,Math.min(NSEG-1,Math.floor((S0-D0)/SEG)));const s=segs[i0];
+  let j=i0;while(j<NSEG&&segs[j]===s)j++;let i=i0;while(i>0&&segs[i-1]===s)i--;
+  const end=D0+j*SEG,next=segs[j],pre=most?'most ':'';
+  const then=j>=NSEG?'':next==='d'?'Then dark: not lit':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='x'?'Then closed':`Then free`;
+  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='d'?`Dark at ${tm(S0)}: not lit`:`Closed at ${tm(S0)}`;
+  return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">on ${pre}${DAYL[state.day]}s</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
+}
+function holderFn(w){ // most common holder in a segment, across the given days
+  return i=>{const t=D0+i*SEG+7,c={};for(const x of w)for(const h of x.allHeld)if(h[2]<=t&&h[3]>t){const n=D.orgs[h[4]];c[n]=(c[n]||0)+1}
+    const k=Object.keys(c).sort((a,b)=>c[b]-c[a]);return k[0]||''};
+}
+function slotLabel(){
+  if(state.mine)return ORG+' time, every day';
+  if(state.mode==='now')return `right now, ${tm(nowMin())}`;
+  if(state.mode==='pick')return `${DAYL[state.day]}s ${tm(state.s)}–${tm(state.e)}`;
+  return `${DAYL[state.day]}s, any free hour${state.day>0&&state.day<6?' from 6 PM':''}`;
+}
+function heroPill(){
+  const n=res.dates.length,every=res.filter(r=>n&&r.nf===n).length,[,,name]=range();
+  const where=state.nb?` in ${state.nb}`:state.boro?` in ${BORO[state.boro]}`:'';
+  const dot='<i class="dot" style="background:var(--free)"></i>';
+  if(state.mine){let ap=0,pe=0;for(const r of res)for(const g of r.fg)g.st==='Approved'?ap+=g.dates.length:pe+=g.dates.length;
+    return `${FI}${ORG} holds time on ${res.length} fields${esc(where)} in ${res.parks.length} parks, ${esc(name)}: ${ap} approved dates, ${pe} pending`}
+  if(state.mode==='now')return `${dot}${every} of ${res.allCount} fields${esc(where)} have no permit right now, ${tm(nowMin())}`;
+  if(state.mode==='all')return `${dot}${every} of ${res.allCount} fields${esc(where)} have a free hour every ${DAYL[state.day]}${state.day>0&&state.day<6?' from 6 PM':''}, ${esc(name)}`;
+  return `${dot}${every} of ${res.allCount} fields${esc(where)} are free every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
+}
+function controls(){
+  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${state.season===i}">${esc(s.name)}</button>`).join('')+`<button data-season="-1" aria-pressed="${state.season<0}">Custom dates</button>`;
+  const times=[];for(let m=360;m<=1440;m+=30)times.push(m);
+  const opt=(v,cur,lab)=>`<option value="${v}"${v==cur?' selected':''}>${lab}</option>`;
+  const nbs=state.boro?[...new Set([...res.nbs,state.nb].filter(Boolean))].sort():[];
+  return `<div class="hpill" id="hpill">${heroPill()}</div>
+  <h2 class="h1">Find a field</h2>
+  <p class="lede">See which NYC Parks soccer fields stay free all season.</p>
+  ${deadlinesHTML()}
+  <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="Search a park, field or neighbourhood" value="${esc(state.q)}" aria-label="Search parks, fields and neighbourhoods" autocomplete="off"></div>
+  <div class="chips"><button class="chip" data-boro="" aria-pressed="${!state.boro}">All boroughs</button>${Object.entries(BORO).map(([k,v])=>`<button class="chip" data-boro="${k}" aria-pressed="${state.boro===k}">${v}</button>`).join('')}</div>
+  ${nbs.length||state.boro==='M'?`<div class="chips nbs">${state.boro==='M'?`<button class="chip sm" id="hri" aria-pressed="${state.hideRI}">Hide Randall's Island</button>`:''}${nbs.map(n=>`<button class="chip sm" data-nb="${esc(n)}" aria-pressed="${state.nb===n}">${esc(n)}</button>`).join('')}</div>`:''}
+  ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}</div>`:`  <div class="row"><div class="tg">${[['all','All day'],['now','Now'],['pick','Pick a time']].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${state.mode===k}">${l}</button>`).join('')}</div>
+  ${state.mode==='now'?'':`<div class="tg">${sea}</div>
+  ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}
+  <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
+  ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
+  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button><button class="lnk" id="reset">Reset</button></div>`;
+}
+function rowHTML(r){
+  if(state.mine){const sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':''].filter(Boolean).map(esc).join(' · ');
+    return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}</div></div>
+    <div class="fr">${r.fg.map(g=>mineLine(g,r.fi,res.lo,res.hi)).join('')}</div></article>`}
+  const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
+  const cells=r.w.map(x=>{const who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):x.st==='o'?ORG:x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':x.st}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
+  return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
+  <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?` · <span class="o">${ORG} on ${r.no} wk</span>`:''}</div></div>
+  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`))}
+  ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}</div>
+  </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
+}
+// The home organisation's time at a glance: totals, then one bar per weekday whose shade is how many
+// fields it holds at that time (purple approved, amber pending only).
+function mineWeekHTML(){
+  const A=[...Array(7)].map(()=>[...Array(NSEG)].map(()=>({a:new Map(),p:new Map()})));
+  let ah=0,ph=0,cost=0;const parks=new Set();
+  for(const r of res){parks.add(r.f.p);for(const g of r.fg){const ap=g.st==='Approved',wd=(g.wd+6)%7,m=(g.b-g.a)/60*g.dates.length;
+    ap?ah+=m:ph+=m;if(ap&&rateOf(r.f))cost+=g.dates.reduce((t,d)=>t+costOf(r.fi,d,g.a,g.b),0);
+    for(let i=0;i<NSEG;i++){const t=D0+i*SEG;if(t>=g.a&&t<g.b)(ap?A[wd][i].a:A[wd][i].p).set(r.fi,`${D.parks[r.f.p].name} ${r.f.id}${g.no?` #${g.no}`:''}`)}}}
+  const max=Math.max(1,...A.flat().map(c=>c.a.size+c.p.size));
+  const shade=c=>{const n=c.a.size+c.p.size;if(!n)return 'var(--x1)';const al=Math.round(40+60*n/max);return `color-mix(in srgb,${c.a.size?'#8b91dd':COL.p} ${al}%,var(--x1))`};
+  const rows=A.map((segs,w)=>{const wd=(w+1)%7;const st=[];segs.forEach((c,i)=>{const a=(i/NSEG*100).toFixed(2),b=((i+1)/NSEG*100).toFixed(2),col=shade(c);st.push(`${col} ${a}%`,`${col} ${b}%`)});
+    const any=segs.some(c=>c.a.size||c.p.size);
+    const id=tipId(i=>{const c=segs[i],t=D0+i*SEG;if(!c.a.size&&!c.p.size)return `<div class="tph">${DAYL[wd]}s ${tm(t)}</div><div class="tpw">No ${ORG} time</div>`;
+      const L=(m,lab,col)=>m.size?`<div class="tpl"><i class="sw" style="background:${col}"></i><b>${m.size} ${lab}</b></div><div class="tpw">${[...m.values()].slice(0,6).map(esc).join('<br>')}${m.size>6?`<br>+${m.size-6} more`:''}</div>`:'';
+      return `<div class="tph">${DAYL[wd]}s ${tm(t)}–${tm(t+SEG)}</div>${L(c.a,'approved','var(--ours)')}${L(c.p,'pending',COL.p)}`});
+    return `<div class="fwr${any?'':' off'}"><span class="fwl">${DAYS[wd]}</span><div class="fwb" style="background:linear-gradient(90deg,${st.join(',')})" data-tf="${id}"></div></div>`}).join('');
+  const pos=m=>(m-D0)/(D1-D0)*100;
+  const tile=(v,l,c='')=>`<div><b class="${c}">${v}</b><small>${l}</small></div>`;
+  return `<section class="fwk"><div class="fwt"><b>${ORG}'s week</b><span class="note">${esc(range()[2])} · darker means more fields at once</span></div>
+  <div class="cnt ftl">${tile(Math.round(ah).toLocaleString('en-US'),'Approved hr','o')}${tile(Math.round(ph).toLocaleString('en-US'),'Pending hr','pe')}${tile(res.length,'Fields')}${tile(parks.size,'Parks')}${tile(usd(cost),'Approved cost')}</div>
+  ${rows}<div class="ticks" style="margin-left:46px">${[[480,'8 am'],[720,'12 pm'],[960,'4 pm'],[1200,'8 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div></section>`;
+}
+function listHTML(){
+  const [,,name]=range(),n=res.dates.length;
+  const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG}</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
+  const sc=new Date(D.scrapedAt);
+  let body='';
+  if(state.mine&&!res.parks.length)body=`<div class="empty">No ${ORG} permits or requests match in these dates.</div>`;
+  else if(!n&&!state.mine)body=`<div class="empty">No ${DAYL[state.day]}s fall in these dates.</div>`;
+  else if(!res.parks.length)body=`<div class="empty">No fields match. Clear the search, pick another borough, or turn off Free only.</div>`;
+  else{let last=null;for(const g of res.parks.slice(0,shown)){
+    if(g.p.boro!==last){last=g.p.boro;const gs=res.parks.filter(x=>x.p.boro===last);body+=`<h3 class="boro"><span>${esc(BORO[last]||'Borough unknown')}</span><span>${gs.length} park${gs.length===1?'':'s'}</span></h3>`}
+    const ll=g.p.ll;
+    body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div></div>
+    <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
+    ${g.rows.map(rowHTML).join('')}</section>`}}
+  return `<div class="meta"><span>${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
+  ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
+  <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span>`:legend}<span class="note">Unlit fields go dark at dusk. Free means no issued permit; others' pending requests are not shown yet.</span></div>
+  ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
+  ${res.parks.length>shown?`<div style="margin-top:12px;text-align:center"><button class="btn" id="more">Show ${Math.min(20,res.parks.length-shown)} more parks of ${res.parks.length-shown}</button></div>`:''}`;
+}
+// What the free dates would cost at NYC Parks' adult rates. Pick a time only: the
+// other modes have no single slot to price.
+function costLine(r){
+  if(state.mode!=='pick'||!rateOf(r.f))return '';
+  const fr=r.w.filter(x=>x.st==='f');if(!fr.length)return '';
+  const tot=fr.reduce((t,x)=>t+costOf(r.fi,x.d,state.s,state.e),0),hrs=(state.e-state.s)/60;
+  const lights=r.f.lit?fr.reduce((t,x)=>t+Math.max(0,state.e-Math.max(state.s,D.dusk[x.d])),0)/60:0;
+  return `<div class="note" style="margin-top:4px">Estimated permit cost for the ${fr.length} free date${fr.length===1?'':'s'}: <b style="color:var(--ink)">${usd(tot)}</b> · ${fr.length} × ${hrs} hr at $${rateOf(r.f)}/hr${lights?` + ${lights.toFixed(1)} lit hr at $${LIGHT_FEE}`:''} (adult rates)</div>`;
+}
+function detailHTML(){
+  const r=res.byFi.get(sel);if(!r)return '';
+  const items=r.w.map(x=>{
+    const hf=i=>{const t=D0+i*SEG+7,h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?D.orgs[h[4]]:''};
+    let tx='';
+    if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b> ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
+    else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
+    else if(x.st==='d')tx=`Dark from ${tm(x.dk)}: not lit`;
+    else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
+    else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
+    else tx=`<span class="f">Free until ${tm(x.until)}</span>`;
+    return `<li><span class="dt">${fmt(dateOf(x.d))}</span>${bar(x.segs,i=>segTip(x.segs,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`))}<span class="tx">${tx}</span></li>`;
+  }).join('');
+  return `<div class="dh"><b>${state.mode==='now'?(r.nf?'Free now':'Not free now'):`${r.nf} of ${r.w.length} ${DAYL[state.day]}s free`}</b><span class="note">${esc(slotLabel())} · longest run ${r.run} weeks · ${esc(r.f.dims||'')}</span></div>${costLine(r)}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button><a class="btn sm" href="https://www.nycgovparks.org/permits/field-and-court/issued/${encodeURIComponent(r.p.code)}" target="_blank" rel="noopener">Parks schedule ↗</a></div>
+  <div class="note" id="copied" aria-live="polite"></div>
+  <div class="ticks">${[[480,'8 AM'],[720,'12 PM'],[960,'4 PM'],[1200,'8 PM']].map(([m,t])=>`<span style="left:${(m-D0)/(D1-D0)*100}%">${t}</span>`).join('')}</div>
+  <ul class="wk">${items}</ul>`;
+}
+function render(){
+  compute();
+  if(view==='find'){$('#ctl').innerHTML=controls();$('#list').innerHTML=listHTML()}
+  else renderMap(true);
+  saveState();
+}
+// Typing in the search redraws the results only, so the box keeps focus.
+function renderList(){compute();$('#hpill').innerHTML=heroPill();$('#list').innerHTML=listHTML();saveState()}
+const update=()=>{shown=20;render()};
+function select(fi){
+  sel=sel===fi&&view==='find'?null:fi;
+  if(view==='find')$('#list').innerHTML=listHTML();
+  else renderMap(false);
+}
+// ---- map: the city at one date and time, after soccerfields.fyi ------------
+let map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
+const MCOL={f:'#34d399',h:'#f43f5e',o:'#7c82b8',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
+const MBAR={...MCOL,p:'#f59e0b',d:'#232a4d',x:'#3a4150'};
+const HCOL=['#f5b83d','#f2994a','#c084fc','#f472b6','#e5484d','#a3a3a3'];
+const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const NYC=[[-74.26,40.49],[-73.70,40.92]],LIMIT=[[-74.6,40.3],[-73.35,41.1]];
+const iso=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+const last=()=>D.dusk.length-1;
+const clampD=d=>Math.max(0,Math.min(last(),d));
+const segIdx=t=>Math.max(0,Math.min(NSEG-1,Math.floor((t-D0)/SEG)));
+const cache=new Map();
+function dayAt(fi,d){if(d<0||d>last())return null;const k=fi*1000+d;let x=cache.get(k);if(!x){x=dayOf(fi,d);cache.set(k,x)}return x}
+const stAt=fi=>{const x=dayAt(fi,mt.d);return x?x.segs[segIdx(mt.t)]:'n'};
+const heldAt=(x,t)=>x.allHeld.find(h=>h[2]<=t&&h[3]>t);
+const oursAt=(x,t)=>x.allOurs.find(o=>o[2]<=t&&o[3]>t);
+const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
+// The map opens on the next date of the searched weekday, at the slot's start.
+function mapFromSearch(){
+  const [a,b]=range(),hi=Math.min(last(),dayIdx(b));let d=Math.max(0,todayIdx(),dayIdx(a));
+  while(d<=hi&&dateOf(d).getDay()!==state.day)d++;
+  mt={d:d>hi?clampD(todayIdx()):d,t:Math.max(D0,Math.min(D1-SEG,state.s))};
+}
+const monday=d=>d-(dateOf(d).getDay()+6)%7;
+function statusHTML(fi){
+  const x=dayAt(fi,mt.d);
+  if(!x)return `<div class="stat note">No Parks data for ${fmt(dateOf(mt.d))}. It runs ${fmt(dateOf(0))} to ${fmt(dateOf(last()))}.</div>`;
+  const i=segIdx(mt.t),s=x.segs[i];let j=i;while(j<NSEG&&x.segs[j]===s)j++;
+  const end=D0+j*SEG,nx=x.segs[j],at=tm(mt.t).toLowerCase(),t1=mt.t+1;
+  const nh=j<NSEG&&nx==='h'?heldAt(x,end+1):null;
+  const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='x'?', then closed':'';
+  let a,b;
+  if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
+  else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
+  else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
+  else if(s==='d'){a=`Dark at ${at}`;b=`Not lit: dark from ${tm(x.dk).toLowerCase()}`}
+  else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
+    b=(w?`${esc(D.orgs[w[4]])} <span class="note">· Closed for works</span><br>`:'')+(k>0?`Free from ${tm(D0+k*SEG).toLowerCase()}`:'No free time later this day')}
+  return `<div class="stat"><div class="sa"><i class="dot" style="background:${MCOL[s]}"></i><span class="${s}">${a}</span></div><div>${b}</div></div>`;
+}
+function weekHTML(fi){
+  const mon=monday(mt.d),pos=t=>(t-D0)/(D1-D0)*100;let rows='';
+  for(let i=0;i<7;i++){
+    const d=mon+i,x=dayAt(fi,d),on=d===mt.d;
+    const title=x?runsText(x.segs,q=>{const h=heldAt(x,D0+q*SEG+1);return h?D.orgs[h[4]]:''}):'No data';
+    rows+=`<button class="wrow${on?' on':''}" data-md="${d}"${x?'':' disabled'}><span>${DAYS[dateOf(d).getDay()]}</span><span class="wbar" style="background:${x?barBG(x.segs,MBAR):'var(--x1)'}"${x?` data-tf="${tipId(i2=>segTip(x.segs,i2,whoAt(x,i2),`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}`,MBAR))}"`:''}>${on?`<i class="tick" style="left:${pos(mt.t)}%"></i>`:''}</span></button>`;
+  }
+  return `<div class="eyebrow" style="margin-top:14px">This week</div><div class="wk7">${rows}</div>
+  <div class="ticks" style="margin-left:calc(2.6em + 8px)">${[[480,'8 am'],[900,'3 pm'],[1320,'10 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div>`;
+}
+// Who holds the field: hours per holder this week, or from this date to the end of its season.
+function holdersHTML(fi){
+  const [lo,hi]=whoRange();
+  const hrs=new Map();let tot=0;
+  const add=(k,m,mine)=>{const v=hrs.get(k)||{m:0,mine};v.m+=m;hrs.set(k,v);tot+=m};
+  for(let d=Math.max(0,lo);d<=Math.min(last(),hi);d++){const x=dayAt(fi,d);if(!x)continue;
+    for(const h of x.allHeld)add(D.orgs[h[4]],h[3]-h[2],!!h[6]);
+    for(const o of x.allOurs)if(D.statuses[o[4]]!=='Approved')add(ORG+' request · '+D.statuses[o[4]],o[3]-o[2],true)}
+  const list=[...hrs].filter(([n])=>listed(n)).sort((a,b)=>b[1].m-a[1].m);let ci=0;
+  const cols=list.map(([,v])=>v.mine?COL.o:HCOL[ci++%HCOL.length]);
+  const hr=m=>`${+(m/60).toFixed(1)} hr`;
+  const tg=whoTG();
+  const body=!tot?`<p class="note" style="margin:6px 0 0">${whoEmpty()}</p>`
+   :`${mwho==='next'?`<p class="note" style="margin:6px 0 0">${whoNextNote()}</p>`:''}<div class="big"><b>${+(tot/60).toFixed(1)}</b> hours permitted</div>
+    <div class="hb">${list.map(([,v],i)=>`<i style="width:${v.m/tot*100}%;background:${cols[i]}"></i>`).join('')}</div>
+    <div class="eyebrow" style="margin-top:10px">Largest permit holders</div>
+    ${list.slice(0,8).map(([n,v],i)=>`<div class="hl"><span>${esc(n)}</span><span class="note">${hr(v.m)}</span><i style="background:${cols[i]};width:${v.m/list[0][1].m*100}%"></i></div>`).join('')}`;
+  return `<div class="who"><div class="mh"><b>Who holds this field</b>${tg}</div>${body}</div>`;
+}
+// Who holds the permits on every field in view (or in the picked borough), this week
+// or for the rest of the season. Only a field's own bookings count, so a booking that
+// blocks a linked A/B half is not counted twice. Holder types wait on item 7.
+let mhold=null,mmore=false,AREA=null;
+const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
+const ACOL=['#38bdf8','#fbbf24','#fb923c','#c084fc','#f472b6','#2dd4bf','#a3e635','#94a3b8'];
+// This week, the rest of the season the picked date is in, or the whole season after it.
+// Next season holds only what Parks has issued so far, and only as far as Parks publishes.
+function whoRange(){let lo,hi;const ci=D.seasons.findIndex(s=>dayIdx(parseD(s.start))<=mt.d&&dayIdx(parseD(s.end))>=mt.d);
+  if(mwho==='week'){lo=monday(mt.d);hi=lo+6}
+  else if(mwho==='next'){const n=D.seasons[ci+1];if(!n)return [1,0];lo=dayIdx(parseD(n.start));hi=dayIdx(parseD(n.end))}
+  else{lo=mt.d;hi=ci>=0?dayIdx(parseD(D.seasons[ci].end)):last()}
+  return [Math.max(0,lo),Math.min(last(),hi)]}
+const nextSeason=()=>{const ci=D.seasons.findIndex(s=>dayIdx(parseD(s.start))<=mt.d&&dayIdx(parseD(s.end))>=mt.d);return D.seasons[ci+1]};
+const whoTG=()=>`<div class="tg who3"><button data-who="week" aria-pressed="${mwho==='week'}">This week</button><button data-who="season" aria-pressed="${mwho==='season'}">Rest of season</button><button data-who="next" aria-pressed="${mwho==='next'}"${nextSeason()?` title="${esc(nextSeason().name)}"`:''}>Next season</button></div>`;
+const whoNextNote=()=>{const n=nextSeason();return n?`${esc(n.name)}: only permits Parks has issued so far, through ${fmt(parseD(n.end)).slice(4)}. Renewals and new applications are still being decided.`:''};
+const whoEmpty=()=>mwho==='week'?'No permits this week.':mwho==='season'?'No permits for the rest of the season.':nextSeason()?`No permits issued yet for ${esc(nextSeason().name)}. Renewals and new applications are still being decided.`:'Parks has published nothing past this season yet.';
+function areaHolders(){
+  const [lo,hi]=whoRange(),key=[lo,hi,mboro,mboro?'':map.getBounds().toArray().flat().map(v=>v.toFixed(3))].join('|');
+  if(AREA&&AREA.key===key)return AREA;
+  const hrs=new Map(),fieldsOf=new Map();let tot=0,works=0,pend=0,nf=0;
+  D.fields.forEach((_,fi)=>{if(!inView(fi))return;nf++;
+    for(let d=lo;d<=hi;d++){const x=dayAt(fi,d);if(!x)continue;
+      // Every permit the builder flagged as the home organisation's (h[6]) is one line, key -1,
+      // however many names Parks files it under.
+      for(const h of x.allHeld){if(h[0]!==fi)continue;const o=h[6]?-1:h[4],m=h[3]-h[2],v=hrs.get(o)||{m:0,mine:!!h[6]};v.m+=m;hrs.set(o,v);tot+=m;
+        if(!fieldsOf.has(o))fieldsOf.set(o,new Set());fieldsOf.get(o).add(fi)}
+      for(const w of x.allWorks)if(w[0]===fi)works+=w[3]-w[2];
+      // A request Parks has already issued is approved time, not pending.
+      for(const o of x.allOurs)if(o[0]===fi&&!x.allHeld.some(h=>h[6]&&h[0]===fi&&h[2]<o[3]&&h[3]>o[2]))pend+=o[3]-o[2]}});
+  const list=[...hrs].filter(([o])=>o<0||listed(D.orgs[o])).sort((a,b)=>b[1].m-a[1].m);let ci=0;
+  return AREA={key,lo,hi,nf,tot,works,pend,fieldsOf,list,cols:list.map(([,v])=>v.mine?COL.o:ACOL[ci++%ACOL.length])};
+}
+function areaCardHTML(){
+  const A=areaHolders(),hr=m=>`${Math.round(m/60).toLocaleString('en-US')} hr`;
+  const tg=whoTG();
+  const head=`<div class="mh" style="align-items:flex-start"><b style="font-size:15px;line-height:1.3">Who holds the permits</b>${tg}</div>`;
+  if(!A.tot)return head+`<p class="note" style="margin:8px 0 0">${whoEmpty()}</p>`;
+  const top=A.list[0][1].m,shown=mmore?A.list:A.list.slice(0,8),T=A.list.slice(0,10),rest=A.tot-T.reduce((t,[,v])=>t+v.m,0);
+  const fm=A.list.filter(([,v])=>v.mine).reduce((t,[,v])=>t+v.m,0),fpc=fm/A.tot*100;
+  const where=mboro?`in ${BORO[mboro]}`:areaName()==='Every NYC field'?'across NYC':'in view';
+  return head+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
+  <p class="note" style="margin:2px 0 0">${A.nf} fields ${where} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
+  ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
+  <div class="hb">${T.map(([,v],i)=>`<i style="width:${v.m/A.tot*100}%;background:${A.cols[i]}"></i>`).join('')}${rest>0?`<i style="width:${rest/A.tot*100}%;background:#334155"></i>`:''}</div>
+  <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
+  ${A.works||HAS?`<p class="note" style="margin:6px 0 0">Not counted in hours permitted: ${[A.works?`${hr(A.works)} closed for works`:'',HAS?`${ORG}'s pending requests`:''].filter(Boolean).join(' and ')}.</p>`:''}
+  <div class="eyebrow" style="margin-top:14px">Largest permit holders</div>
+  ${shown.map(([o,v],i)=>`<button class="hl hlb${mhold===o?' on':''}" data-ho="${o}" aria-pressed="${mhold===o}"><span>${o<0?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])}</span><span class="note">${hr(v.m)}</span><i style="background:${A.cols[i]};width:${v.m/top*100}%"></i></button>`).join('')}
+  <div class="row" style="margin-top:8px">${A.list.length>8?`<button class="lnk f" id="hmore">${mmore?'Show fewer':`Show more of ${A.list.length} holders`}</button>`:''}${mhold!==null?`<button class="lnk" id="hclear">Show every holder ✕</button>`:''}</div>`;
+}
+function renderCard(){
+  const simple=state.mapMode!=='detailed',c=$('#mcard');
+  if(sel!==null){c.hidden=false;c.innerHTML=mapCardHTML()}
+  else if(!simple&&mapOK){c.hidden=false;c.innerHTML=areaCardHTML()}
+  else c.hidden=true;
+}
+function mapCardHTML(){
+  const f=D.fields[sel],p=D.parks[f.p];
+  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="https://www.nycgovparks.org/permits/field-and-court/issued/${encodeURIComponent(p.code)}" target="_blank" rel="noopener">Permits ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
+  <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit field':'Not lit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
+  ${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
+}
+const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
+  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
+// What the camera is looking at, as the Detailed panel's title.
+let mboro='';
+const boroBtns=()=>`<button data-mb="" aria-pressed="${!mboro}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
+function flyBoro(k){mboro=k;$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
+  if(!k){map.fitBounds(NYC,{padding:40,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});return}
+  countView();
+  let a=[180,90,-180,-90];for(const f of D.fields){if(D.parks[f.p].boro!==k)continue;const ll=f.ll||D.parks[f.p].ll;if(!ll)continue;
+    a=[Math.min(a[0],ll[1]),Math.min(a[1],ll[0]),Math.max(a[2],ll[1]),Math.max(a[3],ll[0])]}
+  const c=map.cameraForBounds([[a[0],a[1]],[a[2],a[3]]],{padding:{top:70,bottom:40,left:300,right:380},bearing:-20});
+  if(c)map.flyTo({center:c.center,zoom:c.zoom+.2,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});
+}
+const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro)return D.parks[f.p].boro===mboro;
+  const q=map.project([ll[1],ll[0]]),c=map.getCanvas();return q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight};
+function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
+  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s!=='n')n.x++});
+  el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
+  const ar=$('#marea');if(ar)ar.textContent=areaName();
+}
+function areaName(){
+  if(!mapOK)return 'Fields that allow soccer';if(mboro)return `${BORO[mboro]} fields`;const seen=new Set();
+  D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
+  const n=[...'MBQXR'].filter(k=>seen.has(k)).map(k=>BORO[k]);
+  return !n.length?'No fields in view':n.length===5?'Every NYC field':n.length<=2?`${n.join(' and ')} fields`:`${n.slice(0,-1).join(', ')} and ${n[n.length-1]} fields`;
+}
+function mapPanelHTML(){
+  const dt=dateOf(mt.d),mon=monday(mt.d);
+  const days=[...Array(7)].map((_,i)=>{const d=mon+i,x=dateOf(d);return `<button data-md="${d}" aria-pressed="${d===mt.d}"${d<0||d>last()?' disabled':''}>${DAYS[x.getDay()].slice(0,2)}<b>${x.getDate()}</b></button>`}).join('');
+  const pos=m=>(m-D0)/(D1-SEG-D0)*100;
+  return `<section class="pcard"><div class="eyebrow">${DAYL[dt.getDay()]} ${dt.getDate()} ${MONL[dt.getMonth()]}</div>
+  <h2 class="fn" style="font-size:19px" id="marea">${esc(areaName())}</h2>
+  <p class="note" style="margin:6px 0 10px">Tall blocks are taken at the selected time.</p>
+  ${keyHTML()}
+  <div class="cnt" id="mcnt"></div></section>
+  <section class="pcard"><div class="wnav"><button class="lnk" data-mw="-7" aria-label="Previous week">‹</button><span>Week of <b>${fmt(dateOf(mon))}</b></span><button class="lnk" data-mw="7" aria-label="Next week">›</button></div>
+  <div class="wkd">${days}</div>
+  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>
+  <div class="tmr"><span id="mtl">${tm(mt.t).toLowerCase()}</span><button class="chip" id="mnow">Now</button></div>
+  <div class="sl"><button class="play" id="mplay" aria-label="Play through the day">${playT?'❚❚':'▶'}</button><div style="flex:1"><input type="range" id="mt" min="${D0}" max="${D1-SEG}" step="${SEG}" value="${mt.t}" aria-label="Time of day">
+  <div class="ticks" style="margin:0">${[[480,'8 am'],[900,'3 pm'],[1365,'11 pm']].map(([m,t])=>`<span style="left:${pos(m)}%${m>1300?';transform:translateX(-100%)':''}">${t}</span>`).join('')}</div></div></div></section>`;
+}
+// Simple: one compact date-and-time panel. Detailed: legend, counts and a week picker too.
+function simplePanelHTML(){
+  const dt=dateOf(mt.d),pos=m=>(m-D0)/(D1-SEG-D0)*100;
+  const ar=(v,t,l)=>`<button class="lnk" data-mw="${v}" aria-label="${l}" title="${l}">${t}</button>`;
+  return `<b style="font-size:15px">Pick a date and time</b>
+  <p class="note" style="margin:2px 0 8px">Drag to choose a time. The arrows step back or forward a day (‹ ›) or a week (« »).</p>
+  <div class="wnav">${ar(-1,'‹','Previous day')}${ar(-7,'«','Previous week')}<b style="flex:1;text-align:center">${fmt(dt)}</b>${ar(7,'»','Next week')}${ar(1,'›','Next day')}</div>
+  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>
+  <div class="tmr"><span id="mtl">${tm(mt.t).toLowerCase()}</span><button class="chip" id="mnow">Now</button></div>
+  <div class="sl"><button class="play" id="mplay" aria-label="Play through the day">${playT?'❚❚':'▶'}</button><div style="flex:1"><input type="range" id="mt" min="${D0}" max="${D1-SEG}" step="${SEG}" value="${mt.t}" aria-label="Time of day">
+  <div class="ticks" style="margin:0">${[[480,'8 am'],[900,'3 pm'],[1365,'11 pm']].map(([m,t])=>`<span style="left:${pos(m)}%${m>1300?';transform:translateX(-100%)':''}">${t}</span>`).join('')}</div></div></div>`;
+}
+function renderMap(full){
+  if(!mt)mapFromSearch();
+  const simple=state.mapMode!=='detailed';$('#mapv').classList.toggle('simple',simple);
+  if(full){$('#mpan').innerHTML=simple?simplePanelHTML():mapPanelHTML();$('#mpan').classList.toggle('split',!simple);
+    const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">at the selected time</span></div>${keyHTML()}`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button><i class="tgs"></i><button data-dim="3d" aria-pressed="${threeD}" title="Tilted, with fields raised">3D</button><button data-dim="2d" aria-pressed="${!threeD}" title="Flat, from above">2D</button>`}
+  renderCard();
+  paintMap();fillRange();
+}
+function loadLib(){return new Promise((ok,no)=>{if(window.maplibregl)return ok();
+  const l=document.createElement('link');l.rel='stylesheet';l.href='https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.css';document.head.appendChild(l);
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js';s.onload=ok;s.onerror=()=>no(new Error('map library did not load'));document.head.appendChild(s)})}
+// The card dot in Find: how many weeks of the searched slot are free.
+const pcCol=r=>{if(!r)return '#3a4660';if(r.pc>=.999)return COL.f;if(r.pc>=.5)return '#a3d977';if(r.pc>0)return '#f2994a';
+  const c={};for(const x of r.w)c[x.st]=(c[x.st]||0)+1;const top=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+  return top==='d'?'#4a5a8a':top==='x'?'#2b3552':top==='o'?COL.o:COL.h};
+// Every field as a point: the zoomed-out view draws these, and a field with no
+// outline on Open Data keeps its point at every zoom.
+function pointsFC(){return {type:'FeatureCollection',features:D.fields.map((f,i)=>({f,i})).filter(x=>x.f.ll||D.parks[x.f.p].ll).map(({f,i})=>({type:'Feature',properties:{f:i,o:G.outlined.has(i)?1:0},geometry:{type:'Point',coordinates:[(f.ll||D.parks[f.p].ll)[1],(f.ll||D.parks[f.p].ll)[0]]}}))}}
+function paintMap(){
+  if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
+  D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s!=='n')n.x++});
+  const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
+  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),off=only&&!only.has(ft.properties.f);ft.properties.c=off?'#1c2231':MCOL[s];ft.properties.k=!off&&(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
+  map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
+  countView();
+}
+function flyTo(fi){
+  if(!mapOK||fi===null)return;const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return;
+  if(mboro&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
+  map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
+}
+// Never zoom out past the whole city: the floor is the zoom that just fits the five boroughs.
+function floorZoom(){if(!map)return;const c=map.cameraForBounds(NYC,{padding:10});if(c&&isFinite(c.zoom))map.setMinZoom(Math.max(8,c.zoom))}
+async function openMap(){
+  if(map){map.resize();floorZoom();renderMap(true);flyTo(sel);return}
+  if(!mt)mapFromSearch();
+  $('#mpan').innerHTML='<p class="note">Loading the map…</p>';
+  try{
+    const [g]=await Promise.all([G?Promise.resolve(G):getJSON('geo.json'),loadLib()]);G=g;
+    G.outlined=new Set(G.fields.features.map(f=>f.properties.f));G.points=pointsFC();
+    map=new maplibregl.Map({container:'mapbox',attributionControl:false,bounds:NYC,maxBounds:LIMIT,pitch:45,bearing:-20,maxPitch:75,
+      style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
+    map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+    map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'NYC Open Data · NYC Parks permits'}),'bottom-right');
+    map.on('load',()=>{
+      floorZoom();
+      map.addSource('shore',{type:'geojson',data:G.shore});map.addSource('parks',{type:'geojson',data:G.parks});
+      map.addSource('fields',{type:'geojson',data:G.fields});map.addSource('points',{type:'geojson',data:G.points});
+      map.addLayer({id:'land',type:'fill',source:'shore',paint:{'fill-color':'#121b2e'}});
+      map.addLayer({id:'coast',type:'line',source:'shore',paint:{'line-color':'#22304d','line-width':1}});
+      map.addLayer({id:'parks',type:'fill',source:'parks',paint:{'fill-color':'#11301f','fill-opacity':.9}});
+      map.addLayer({id:'parkedge',type:'line',source:'parks',minzoom:12,paint:{'line-color':'#1c4a31','line-width':1}});
+      const tall=['==',['get','k'],1];
+      map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
+      map.addLayer({id:'selected',type:'line',source:'fields',filter:['==',['get','s'],1],paint:{'line-color':'#ffffff','line-width':2.5}});
+      const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,1]});
+      map.addLayer({id:'far',type:'circle',source:'points',maxzoom:13.5,paint:pt(3.5)});
+      map.addLayer({id:'points',type:'circle',source:'points',minzoom:13.5,filter:['==',['get','o'],0],paint:pt(3)});
+      const lab={f:'No permit',h:'Permitted',o:ORG,d:'Dark: not lit',x:'Closed',n:'No data'};
+      for(const id of ['fields','points','far']){
+        map.on('click',id,e=>{const fi=e.features[0].properties.f;select(fi);flyTo(fi)});
+        map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
+        map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';pop&&pop.remove()});
+        map.on('mousemove',id,e=>{const fi=e.features[0].properties.f,f=D.fields[fi];
+          pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:10});
+          pop.setLngLat(e.lngLat).setHTML(`<b>${esc(D.parks[f.p].name)}</b><br>${esc(f.id)} · ${lab[stAt(fi)]} at ${tm(mt.t).toLowerCase()}`).addTo(map)});
+      }
+      map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
+      map.on('dragstart',()=>{if(mboro){mboro='';$('#mboro').innerHTML=boroBtns()}});
+      mapOK=true;renderMap(true);flyTo(sel);
+    });
+  }catch(err){$('#mpan').innerHTML=`<p class="note">The map could not load: ${esc(err.message)}</p>`}
+}
+function setView(v){
+  view=v;$('#find').hidden=v!=='find';$('#mapv').hidden=v!=='map';$('#ctl').hidden=v==='map';
+  $('#navFind').setAttribute('aria-current',v==='find'?'page':'false');$('#navMap').setAttribute('aria-current',v==='map'?'page':'false');
+  if(v!=='map')stopPlay();
+  render();if(v==='map'){fitMap();openMap()}
+}
+// The map fills what is left of the window under the header.
+function fitMap(){const m=$('#mapv');if(m.hidden)return;m.style.height=Math.max(420,innerHeight-m.getBoundingClientRect().top)+'px';if(map){map.resize();floorZoom()}}
+addEventListener('resize',fitMap);
+const tipEl=document.createElement('div');tipEl.className='tip';tipEl.hidden=true;document.body.appendChild(tipEl);
+document.addEventListener('mousemove',e=>{
+  const el=e.target.closest&&e.target.closest('[data-tf],[data-tip]');if(!el){tipEl.hidden=true;return}
+  let h='';if(el.dataset.tf){const fn=TIPS.get(+el.dataset.tf),r=el.getBoundingClientRect();
+    if(fn)h=fn(Math.max(0,Math.min(NSEG-1,Math.floor((e.clientX-r.left)/r.width*NSEG))))}
+  else{const [a,...b]=el.dataset.tip.split('\n');h=`<div class="tph">${esc(a)}</div>${b.map(x=>`<div class="tpw">${esc(x)}</div>`).join('')}`}
+  if(!h){tipEl.hidden=true;return}
+  tipEl.innerHTML=h;tipEl.hidden=false;const w=tipEl.offsetWidth,ht=tipEl.offsetHeight;
+  let x=e.clientX+14,y=e.clientY+16;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+ht>innerHeight-8)y=e.clientY-ht-12;
+  tipEl.style.left=x+'px';tipEl.style.top=y+'px'});
+document.addEventListener('scroll',()=>tipEl.hidden=true,true);
+LIGHT.addEventListener('change',()=>{setPalette();if(D)render()});
+document.addEventListener('toggle',e=>{if(e.target.id==='tl')tlOpen=e.target.open},true);
+function setTime(t){mt.t=Math.max(D0,Math.min(D1-SEG,t));const l=$('#mtl');if(l)l.textContent=tm(mt.t).toLowerCase();const s=$('#mt');if(s)s.value=mt.t;fillRange();renderMap(false)}
+function fillRange(){const s=$('#mt');if(s)s.style.setProperty('--p',((s.value-s.min)/(s.max-s.min)*100)+'%')}
+function stopPlay(){if(playT){clearInterval(playT);playT=null;const b=$('#mplay');if(b)b.textContent='▶'}}
+// ---- events ----------------------------------------------------------------
+// Now moves on its own: redraw the results each minute while it is showing.
+setInterval(()=>{if(state.mode==='now'&&view==='find'&&!document.hidden)renderList()},60000);
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,article.frow,a#navFind,a#navMap');if(!t)return;
+  if(t.id==='navFind'){e.preventDefault();history.replaceState(null,'',' ');setView('find');return}
+  if(t.id==='navMap'){e.preventDefault();location.hash='map';return}
+  if(t.dataset.map!==undefined){e.stopPropagation();sel=+t.dataset.map;mapFromSearch();location.hash='map';return}
+  if(t.dataset.md!==undefined){mt.d=clampD(+t.dataset.md);renderMap(true);return}
+  if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
+  if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
+  if(t.dataset.mm){state.mapMode=t.dataset.mm;saveState();renderMap(true);return}
+  if(t.dataset.dim){threeD=t.dataset.dim==='3d';for(const b of document.querySelectorAll('[data-dim]'))b.setAttribute('aria-pressed',String((b.dataset.dim==='3d')===threeD));
+    map&&map.easeTo({pitch:threeD?55:0,bearing:threeD?-20:0,duration:800});return}
+  if(t.dataset.who){mwho=t.dataset.who;renderMap(false);return}
+  if(t.dataset.ho!==undefined){const o=+t.dataset.ho;mhold=mhold===o?null:o;renderCard();paintMap();return}
+  if(t.id==='hmore'){mmore=!mmore;renderCard();return}
+  if(t.id==='hclear'){mhold=null;renderCard();paintMap();return}
+  if(t.dataset.mode){state.mode=t.dataset.mode;sel=null;update();return}
+  if(t.dataset.season!==undefined){state.season=+t.dataset.season;update()}
+  else if(t.dataset.day!==undefined){state.day=+t.dataset.day;update()}
+  else if(t.dataset.boro!==undefined){state.boro=state.boro===t.dataset.boro?'':t.dataset.boro;state.nb='';update()}
+  else if(t.dataset.nb!==undefined){state.nb=state.nb===t.dataset.nb?'':t.dataset.nb;update()}
+  else if(t.id==='hri'){state.hideRI=!state.hideRI;if(state.hideRI&&state.nb==="Randall's Island")state.nb='';update()}
+  else if(t.id==='ft'){state.mine=!state.mine;sel=null;update()}
+  else if(t.id==='fo'){state.freeOnly=!state.freeOnly;update()}
+  else if(t.id==='lit'){state.lit=!state.lit;update()}
+  else if(t.id==='full'){state.full=!state.full;update()}
+  else if(t.id==='reset'){state=defaults();parkSel=null;sel=null;update()}
+  else if(t.id==='more'){shown+=20;$('#list').innerHTML=listHTML()}
+  else if(t.id==='clrp'){parkSel=null;update()}
+  else if(t.id==='mclose'){sel=null;renderMap(false)}
+  else if(t.id==='mnow'){const n=new Date();mt.d=clampD(todayIdx());mt.t=Math.round((n.getHours()*60+n.getMinutes())/SEG)*SEG;renderMap(true);setTime(mt.t)}
+  else if(t.id==='mplay'){if(playT)return stopPlay();if(mt.t>=D1-SEG)setTime(D0);t.textContent='❚❚';playT=setInterval(()=>{if(mt.t>=D1-SEG)return stopPlay();setTime(mt.t+SEG)},450)}
+
+  else if(t.id==='copy'){
+    const r=res.byFi.get(sel);if(!r)return;
+    const ds=r.w.filter(x=>x.st==='f').map(x=>{const d=dateOf(x.d);return `${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`});
+    const txt=`${r.p.name} — ${r.f.id} (${r.p.code})\n${slotLabel()}, ${ds.length} free dates:\n${ds.join(', ')}`;
+    navigator.clipboard.writeText(txt).then(()=>$('#copied').textContent=`Copied ${ds.length} dates.`,()=>$('#copied').textContent='Copy was blocked by the browser. Select the dates in the list instead.');
+  }
+  else if(t.matches('article.frow'))select(+t.dataset.fi);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('article.frow'))select(+e.target.dataset.fi)});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='mjd'){if(t.value){mt.d=clampD(dayIdx(parseD(t.value)));renderMap(true)}return}
+  if(t.id==='ts'){state.s=+t.value;if(state.e<=state.s)state.e=Math.min(1440,state.s+60)}
+  else if(t.id==='te'){state.e=+t.value;if(state.e<=state.s)state.s=state.e-60}
+  else if(t.id==='mr')state.minRun=+t.value;
+  else if(t.id==='sf')state.surf=t.value;
+  else if(t.id==='from')state.from=t.value||D.rangeStart;
+  else if(t.id==='to')state.to=t.value||D.rangeEnd;
+  else if(t.id==='mp')state.minPc=+t.value;
+  else return;
+  update();
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){state.q=e.target.value;shown=20;renderList();return}if(e.target.id==='mp')$('#mpv').textContent=`${e.target.value}% of weeks`;if(e.target.id==='mt'){stopPlay();setTime(+e.target.value)}});
+addEventListener('hashchange',()=>setView(location.hash==='#map'?'map':'find'));
+fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
+  CFG={...CFG,...c};ORG=CFG.org||'';FI=CFG.logo?`<img class="fi" src="${esc(CFG.logo)}" alt="">`:'';
+  document.title=CFG.title;$('h1').textContent=CFG.title;SNAME.o=ORG;SNAME.p=ORG+' pending';
+  return getJSON('planner.json','Loading field data')}).then(d=>{
+  D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];
+  // No home organisation configured: its permits are just permits, and its requests are not shown.
+  if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
+  HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;
+  const sc=new Date(D.scrapedAt);
+  $('#fresh').textContent=`NYC Parks permits as of ${fmt(sc)} ${sc.getFullYear()} · ${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`;
+  $('#load').hidden=true;setView(location.hash==='#map'?'map':'find');
+}).catch(err=>{$('#load').textContent='Could not load the field data: '+err.message});
+}
+</script>
+</body>
+</html>
