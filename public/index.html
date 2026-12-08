@@ -404,7 +404,8 @@ function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,'A');
 const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])+(gOf(o)==='hidden'?'':ktag(HKIND.get(o)||(D.orgKinds||[])[o]));
 const holderCol=o=>o===-1?COL.o:GCOL[gOf(o)];
 function groupsHTML(list,tot,hr){const g=new Map();for(const [o,v] of list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}
-  return GRP.filter(([k])=>g.get(k)).map(([k,n,c])=>`<div class="gl"><i style="background:${c}"></i><span>${n}</span><span class="note">${hr(g.get(k))}</span><span class="note pc">${g.get(k)/tot<.005?'<1':Math.round(g.get(k)/tot*100)}%</span></div>`).join('')}
+  // Most hours first, so the list reads as a ranking.
+  return GRP.filter(([k])=>g.get(k)).sort((a,b)=>g.get(b[0])-g.get(a[0])).map(([k,n,c])=>`<div class="gl"><i style="background:${c}"></i><span>${n}</span><span class="note">${hr(g.get(k))}</span><span class="note pc">${g.get(k)/tot<.005?'<1':Math.round(g.get(k)/tot*100)}%</span></div>`).join('')}
 // Past seasons: D.past = [{name,start,end,rows:[[fi,weekday 0=Mon,start,end,org,weeks,mine]]}], oldest
 // first, built once a season is over from the scraper's archive of what Parks published. Frozen.
 const PAST=()=>D.past||[];
@@ -1032,7 +1033,7 @@ function areaCardHTML(){
   return head+named+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
   <p class="note" style="margin:2px 0 0">${A.near?'Nothing on screen; showing the nearest field':`${A.nf} ${mw()}field${A.nf===1?'':'s'} ${where}`} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro||A.near?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
-  <div class="hb">${(()=>{const g=new Map();for(const [o,v] of A.list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}return GRP.filter(([k])=>g.get(k)).map(([k,,c])=>`<i style="width:${g.get(k)/A.tot*100}%;background:${c}"></i>`).join('')})()}</div>
+  <div class="hb">${(()=>{const g=new Map();for(const [o,v] of A.list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}return GRP.filter(([k])=>g.get(k)).sort((a,b)=>g.get(b[0])-g.get(a[0])).map(([k,,c])=>`<i style="width:${g.get(k)/A.tot*100}%;background:${c}"></i>`).join('')})()}</div>
   <div style="margin-top:8px">${groupsHTML(A.list,A.tot,hr)}</div>
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
   ${A.works||HAS||D.pending.length?`<p class="note" style="margin:6px 0 0">Not counted in hours permitted: ${[A.works?`${hr(A.works)} closed for works`:'',HAS?`${ORG}'s pending requests`:'',D.pending.length?'other groups\' pending requests':''].filter(Boolean).join(' and ')}.</p>`:''}
