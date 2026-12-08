@@ -155,9 +155,15 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         if not systems:
             st["error"] = "planner.json has no field map ids (sys) yet"
             return st
-        slots, refused, last_bad = [], 0, ""
-        for w in weeks:
-            for sysid in systems:
+        slots, refused, last_bad, retry, kinds = [], 0, "", [], {}
+        # A slow or dropped answer is retried once at the end; a refusal three times running stops
+        # the run. Unread field-weeks would show as free, so the retry matters.
+        for attempt, todo in ((1, [(sysid, w) for w in weeks for sysid in systems]), (2, None)):
+            if attempt == 2:
+                todo, retry = retry, []
+                if todo:
+                    time.sleep(10)
+            for sysid, w in todo:
                 status, body = fetch(sysid, w)
                 st["requests"] += 1
                 verdict = classify(status, body)
@@ -165,14 +171,20 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                     refused = 0
                     slots += blocks(sysid, unissued(json.loads(body), skip))
                 else:
-                    st["failures"] += 1
+                    key = f"{verdict} {status}"
+                    kinds[key] = kinds.get(key, 0) + 1
                     last_bad = f"{verdict} (HTTP {status}) on {sysid} {w}"
-                    refused = refused + 1 if verdict == "refused" else 0
-                    if refused >= 3 or st["failures"] > max(20, len(systems) * len(weeks) // 50):
-                        st["error"] = f"stopped after {st['requests']} requests: {last_bad}"
-                        log(f"pending: {st['error']}")
+                    refused = refused + 1 if verdict == "refused" and status != 0 else 0
+                    if attempt == 1:
+                        retry.append((sysid, w))
+                    else:
+                        st["failures"] += 1
+                    if refused >= 3 or len(retry) + st["failures"] > max(20, len(systems) * len(weeks) // 20):
+                        st.update(error=f"stopped after {st['requests']} requests: {last_bad}", failureKinds=kinds)
+                        log(f"pending: {st['error']} {kinds}")
                         return st
                 time.sleep(delay)
+        st["failureKinds"] = kinds
         st.update(ok=True, slots=len(slots), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         if last_bad:
             st["lastFailure"] = last_bad
@@ -184,7 +196,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             os.replace(tmp, os.path.join(data_dir, "pending.json"))
         else:
             st["sample"] = sorted(slots)[:10]
-        log(f"pending: {st['requests']} requests, {st['failures']} failed, {len(slots)} blocks")
+        log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "
+            f"{len(slots)} blocks, failures seen: {kinds}")
         return st
     except Exception as e:  # noqa: BLE001
         st = locals().get("st") or {}
