@@ -13,7 +13,7 @@ Times are **minutes after midnight**, New York time. Days are **day offsets from
 | `rangeStart`, `rangeEnd` | `"YYYY-MM-DD"` | the dates covered |
 | `seasons` | `[{name, start, end}]` | Parks seasons inside the range, in order |
 | `dusk` | `[minutes]`, one per day | after this, unlit fields count as dark |
-| `parks` | `[{code, name, boro, ll, nb}]` | Parks property code, name, borough letter (`M B Q X R`), `[lat, lng]`, neighbourhood |
+| `parks` | `[{code, name, boro, ll, nb, sub, bus}]` | Parks property code, name, borough letter (`M B Q X R`), `[lat, lng]`, neighbourhood. Optional `sub`: `[[station, "A C E", walk minutes]]`, nearest first; `bus`: route names, nearest stop first |
 | `fields` | `[{p, id, sport, surf, lit, full, dims, youth, ll}]` | `p` = index into `parks`; `id` as Parks names it (`Soccer-01`); sport code (`SCR`, `FTB`, `FFB`, `MPPA`); surface; floodlit; full-size; dimensions; youth-only; `[lat, lng]` |
 | `free` | `[[field, day, start, end]]` | open windows Parks shows as bookable |
 | `held` | `[[field, day, start, end, org, type, home]]` | issued permits. `org` indexes `orgs`, `type` indexes `types`. `home` is `1` when the permit belongs to the home organisation, else `0` |

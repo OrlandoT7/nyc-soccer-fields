@@ -110,6 +110,9 @@ input[type=range]{accent-color:var(--free);width:140px}
 .line .st{font-weight:500}
 .line .then{color:var(--mute);font-size:12.5px}
 .f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#fbbf24}
+.tr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px}.ts{display:inline-flex;align-items:center;gap:5px}
+.rb{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;color:#fff;font:700 10.5px/1 system-ui,sans-serif;font-style:normal}.rb.dk{color:#111}.rb+.rb{margin-left:-2px}
+.bb{font-style:normal;font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:4px;background:#0f61a9;color:#fff}
 .bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
 .bl{font-size:11.5px;color:var(--mute);white-space:nowrap}
 .day{position:relative;height:8px;border-radius:4px}
@@ -665,7 +668,7 @@ function listHTML(){
   else{let last=null;for(const g of res.parks.slice(0,shown)){
     if(g.p.boro!==last){last=g.p.boro;const gs=res.parks.filter(x=>x.p.boro===last);body+=`<h3 class="boro"><span>${esc(BORO[last]||'Borough unknown')}</span><span>${gs.length} park${gs.length===1?'':'s'}</span></h3>`}
     const ll=g.p.ll;
-    body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div></div>
+    body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div>${transitHTML(g.p)}</div>
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   return `<div class="meta"><span>${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
@@ -838,6 +841,16 @@ function areaCardHTML(){
   ${shown.map(([o,v],i)=>`<button class="hl hlb${mhold===o?' on':''}" data-ho="${o}" aria-pressed="${mhold===o}"><span>${o<0?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])}</span><span class="note">${hr(v.m)}</span><i style="background:${A.cols[i]};width:${v.m/top*100}%"></i></button>`).join('')}
   <div class="row" style="margin-top:8px">${A.list.length>8?`<button class="lnk f" id="hmore">${mmore?'Show fewer':`Show more of ${A.list.length} holders`}</button>`:''}${mhold!==null?`<button class="lnk" id="hclear">Show every holder ✕</button>`:''}</div>`;
 }
+// Getting there: nearest subway stations (route bullets in MTA colours) and bus routes.
+const MTA={'1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD','A':'#0039A6','C':'#0039A6','E':'#0039A6',
+  'B':'#FF6319','D':'#FF6319','F':'#FF6319','M':'#FF6319','G':'#6CBE45','J':'#996633','Z':'#996633','L':'#A7A9AC','N':'#FCCC0A','Q':'#FCCC0A','R':'#FCCC0A','W':'#FCCC0A','S':'#808183','SIR':'#0F61A9'};
+const bullet=r=>`<i class="rb${'NQRW'.includes(r)&&r.length===1?' dk':''}" style="background:${MTA[r]||'#808183'}">${esc(r==='SIR'?'SIR':r)}</i>`;
+function transitHTML(p,big){
+  if(!p.sub)return '';   // no transit data in this build
+  const sub=(p.sub||[]).slice(0,big?3:2).map(([n,r,m])=>`<span class="ts">${r.split(' ').map(bullet).join('')}<span>${esc(n)}</span><span class="note">${m} min</span></span>`).join('');
+  const bus=(p.bus||[]).length?`<span class="ts"><i class="bb">Bus</i><span>${p.bus.map(esc).join(', ')}</span></span>`:'';
+  return `<div class="tr">${sub||'<span class="ts note">No subway within a 15-minute walk</span>'}${bus}</div>`;
+}
 function renderCard(){
   const simple=state.mapMode!=='detailed',c=$('#mcard');
   if(sel!==null){c.hidden=false;c.innerHTML=mapCardHTML()}
@@ -848,7 +861,7 @@ function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
   return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="https://www.nycgovparks.org/permits/field-and-court/issued/${encodeURIComponent(p.code)}" target="_blank" rel="noopener">Permits ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
   <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit field':'Not lit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
-  ${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
+  ${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
