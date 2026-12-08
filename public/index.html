@@ -944,7 +944,8 @@ async function openMap(){
   try{
     const [g]=await Promise.all([G?Promise.resolve(G):getJSON('geo.json'),loadLib()]);G=g;
     G.outlined=new Set(G.fields.features.map(f=>f.properties.f));G.points=pointsFC();
-    map=new maplibregl.Map({container:'mapbox',attributionControl:false,bounds:NYC,maxBounds:LIMIT,pitch:45,bearing:-20,maxPitch:75,
+    // With the city drawn, open close up on Lower Manhattan and Downtown Brooklyn, tilted, so it reads as the city; without it, all five boroughs.
+    map=new maplibregl.Map({container:'mapbox',attributionControl:false,...(CFG.cityTiles?{center:[-73.996,40.709],zoom:14.3,pitch:58,bearing:-28}:{bounds:NYC,pitch:45,bearing:-20}),maxBounds:LIMIT,maxPitch:75,
       style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
     map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
@@ -972,9 +973,11 @@ async function openMap(){
       map.addLayer({id:'parkedge',type:'line',source:'parks',minzoom:12,paint:{'line-color':'#1c4a31','line-width':1}});
       if(CFG.cityTiles)map.addLayer({id:'buildings',type:'fill-extrusion',source:'city','source-layer':'building',minzoom:13,
         filter:['!=',['get','hide_3d'],true],
-        paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],8],0,'#222c47',80,'#2c3a5e',250,'#3a4a74'],
+        paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],8],0,'#3d4866',60,'#56628a',200,'#7a86ab',400,'#9aa4c4'],
           'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,0,14,['coalesce',['get','render_height'],8]],
-          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.92}});
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
+      // Light from the north-west, so building sides shade and the skyline reads in 3D.
+      if(CFG.cityTiles)map.setLight({anchor:'map',position:[1.4,300,40],color:'#ffffff',intensity:.45});
       const tall=['==',['get','k'],1];
       map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
       map.addLayer({id:'selected',type:'line',source:'fields',filter:['==',['get','s'],1],paint:{'line-color':'#ffffff','line-width':2.5}});
