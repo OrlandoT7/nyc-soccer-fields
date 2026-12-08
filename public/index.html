@@ -761,7 +761,25 @@ const heldAt=(x,t)=>x.allHeld.find(h=>h[2]<=t&&h[3]>t);
 const oursAt=(x,t)=>x.allOurs.find(o=>o[2]<=t&&o[3]>t);
 const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
 // The map opens on the next date of the searched weekday, at the slot's start.
+// The map opens on today at the current half hour. Before 8 am that is 8 am; after the last slot,
+// tomorrow at 8 am.
+// The banner on both pages: when the permits were downloaded from NYC Parks (the sweep), not when the
+// file was rebuilt, so a later rebuild of old data cannot look fresh. Re-drawn every minute so
+// "2 hours ago" stays true on a page left open. Amber past a day and a half: the sweep has stopped.
+function freshBanner(){
+  // scrapedAt is New York wall time without an offset; borrow generatedAt's, else read it as local.
+  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0];
+  const sc=new Date(/[+-]\d\d:\d\d$|Z$/.test(D.scrapedAt)?D.scrapedAt:D.scrapedAt+off);
+  const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
+  const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
+  const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
+  const tip=`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}`:'');
+  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
+}
+function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
+  if(m>D1-SEG)mt={d:clampD(todayIdx()+1),t:D0};else mt={d:clampD(todayIdx()),t:Math.max(D0,m)}}
 function mapFromSearch(){
+  if(state.mode==='now')return mapNow();
   const [a,b]=range(),hi=Math.min(last(),dayIdx(b));let d=Math.max(0,todayIdx(),dayIdx(a));
   while(d<=hi&&dateOf(d).getDay()!==state.day)d++;
   mt={d:d>hi?clampD(todayIdx()):d,t:Math.max(D0,Math.min(D1-SEG,state.s))};
@@ -1021,7 +1039,7 @@ function simplePanelHTML(){
   <div class="ticks" style="margin:0">${[[480,'8 am'],[900,'3 pm'],[1365,'11 pm']].map(([m,t])=>`<span style="left:${pos(m)}%${m>1300?';transform:translateX(-100%)':''}">${t}</span>`).join('')}</div></div></div>`;
 }
 function renderMap(full){
-  if(!mt)mapFromSearch();
+  if(!mt)mapNow();
   const simple=state.mapMode!=='detailed';$('#mapv').classList.toggle('simple',simple);
   if(full){$('#mpan').innerHTML=simple?simplePanelHTML():mapPanelHTML();$('#mpan').classList.toggle('split',!simple);
     const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">at the selected time</span></div>${keyHTML()}`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button>`}
@@ -1058,7 +1076,7 @@ function flyTo(fi){
 function floorZoom(){if(!map)return;const c=map.cameraForBounds(NYC,{padding:10});if(c&&isFinite(c.zoom))map.setMinZoom(Math.max(8,c.zoom))}
 async function openMap(){
   if(map){map.resize();floorZoom();renderMap(true);flyTo(sel);return}
-  if(!mt)mapFromSearch();
+  if(!mt)mapNow();
   $('#mpan').innerHTML='<p class="note">Loading the map…</p>';
   try{
     const [g]=await Promise.all([G?Promise.resolve(G):getJSON('geo.json'),loadLib()]);G=g;
@@ -1190,7 +1208,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='more'){shown+=20;$('#list').innerHTML=listHTML()}
   else if(t.id==='clrp'){parkSel=null;update()}
   else if(t.id==='mclose'){sel=null;renderMap(false)}
-  else if(t.id==='mnow'){const n=new Date();mt.d=clampD(todayIdx());mt.t=Math.round((n.getHours()*60+n.getMinutes())/SEG)*SEG;renderMap(true);setTime(mt.t)}
+  else if(t.id==='mnow'){mapNow();renderMap(true);setTime(mt.t)}
   else if(t.id==='mplay'){if(playT)return stopPlay();if(mt.t>=D1-SEG)setTime(D0);t.textContent='❚❚';playT=setInterval(()=>{if(mt.t>=D1-SEG)return stopPlay();setTime(mt.t+SEG)},450)}
 
   else if(t.id==='copy'){
@@ -1229,11 +1247,7 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   // No home organisation configured: its permits are just permits, and its requests are not shown.
   if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
   HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;PRI=D.fields.some(f=>f.pri);if(!PRI)state.pri=false;
-  const sc=new Date(D.scrapedAt);
-  // When the data was last rebuilt, on top of both pages. Amber past a day and a half: the morning sweep has stopped sending.
-  const up=new Date(D.generatedAt||D.scrapedAt),age=(Date.now()-up)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
-  const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
-  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="Permits downloaded from NYC Parks ${esc(fmt(sc))} at ${clk(sc)}"><i></i>Updated ${esc(fmt(up))} at ${clk(up)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
+  freshBanner();setInterval(()=>{if(!document.hidden)freshBanner()},60000);
   $('#load').hidden=true;setView(location.hash==='#map'?'map':'find');
 }).catch(err=>{$('#load').textContent='Could not load the field data: '+err.message});
 }
