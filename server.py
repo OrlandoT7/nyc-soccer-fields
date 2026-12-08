@@ -32,6 +32,7 @@ Environment
   HOME_ORG              short name of the organisation whose permits and requests the data flags
   HOME_ORG_FULL         its full name, used in the permit holder list
   HOME_SOURCE           one line on where its requests come from, shown under the title
+  CITY_TILES=0          leave out the streets and 3D buildings (tiles.openfreemap.org)
 """
 import base64
 import gzip
@@ -74,6 +75,8 @@ TITLE = os.environ.get("SITE_TITLE", "").strip() or "NYC Soccer Fields"
 def config():
     c = {"title": TITLE, "org": os.environ.get("HOME_ORG", "").strip(),
          "orgFull": os.environ.get("HOME_ORG_FULL", "").strip(), "source": os.environ.get("HOME_SOURCE", "").strip()}
+    if os.environ.get("CITY_TILES", "").strip().lower() in ("0", "false", "no"):
+        c["cityTiles"] = False      # streets and buildings come from tiles.openfreemap.org
     if os.path.exists(os.path.join(DATA, "logo.png")):
         c["logo"] = "logo.png"
     return c

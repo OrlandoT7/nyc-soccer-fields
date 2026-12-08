@@ -325,7 +325,7 @@ const LIGHT=matchMedia('(prefers-color-scheme: light)');
 const setPalette=()=>Object.assign(COL,LIGHT.matches?{d:'#94a3b8',x:'#dfe4ec'}:{d:'#2a2d35',x:'#1d2027'});setPalette();
 // Who the page is for. config.json is optional: without a home organisation the page is a
 // plain finder for any group, and every "our time" feature stays hidden.
-let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:''},ORG='',HAS=false,FI='';
+let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:'',cityTiles:true},ORG='',HAS=false,FI='';
 const tm=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),mm=m%60;return `${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'AM':'PM'}`};
 const dur=m=>m>=60?`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`:`${m} min`;
 const surfKind=s=>/synthetic/i.test(s)?'Turf':/natural/i.test(s)?'Grass':s||'Unknown';
@@ -950,8 +950,23 @@ async function openMap(){
       map.addSource('fields',{type:'geojson',data:G.fields});map.addSource('points',{type:'geojson',data:G.points});
       map.addLayer({id:'land',type:'fill',source:'shore',paint:{'fill-color':'#121b2e'}});
       map.addLayer({id:'coast',type:'line',source:'shore',paint:{'line-color':'#22304d','line-width':1}});
+      // The city around the fields: streets and 3D buildings from OpenFreeMap's vector tiles
+      // (OpenStreetMap, no key). Off where the page cannot reach it (config cityTiles:false).
+      if(CFG.cityTiles){
+        map.addSource('city',{type:'vector',url:'https://tiles.openfreemap.org/planet'});
+        const road=['match',['get','class'],['motorway','trunk'],1,['primary','secondary'],.7,['tertiary','minor'],.45,.25];
+        map.addLayer({id:'roads',type:'line',source:'city','source-layer':'transportation',minzoom:10,
+          filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor','service'],true,false],
+          layout:{'line-cap':'round','line-join':'round'},
+          paint:{'line-color':'#1f2a45','line-width':['interpolate',['exponential',1.6],['zoom'],10,['*',road,1.2],14,['*',road,5],17,['*',road,18]]}});
+      }
       map.addLayer({id:'parks',type:'fill',source:'parks',paint:{'fill-color':'#11301f','fill-opacity':.9}});
       map.addLayer({id:'parkedge',type:'line',source:'parks',minzoom:12,paint:{'line-color':'#1c4a31','line-width':1}});
+      if(CFG.cityTiles)map.addLayer({id:'buildings',type:'fill-extrusion',source:'city','source-layer':'building',minzoom:13,
+        filter:['!=',['get','hide_3d'],true],
+        paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],8],0,'#222c47',80,'#2c3a5e',250,'#3a4a74'],
+          'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,0,14,['coalesce',['get','render_height'],8]],
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.92}});
       const tall=['==',['get','k'],1];
       map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
       map.addLayer({id:'selected',type:'line',source:'fields',filter:['==',['get','s'],1],paint:{'line-color':'#ffffff','line-width':2.5}});
