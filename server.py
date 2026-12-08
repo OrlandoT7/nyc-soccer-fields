@@ -11,7 +11,10 @@ Routes
   /logo.png             the home organisation's logo, if one was uploaded
   /config.json          who the page is for, built from the environment
   POST /upload/<file>   replace planner.json, geo.json or logo.png; header X-Upload-Key: <UPLOAD_KEY>
-  /status               when the data was last uploaded and how old the permits are (no sign-in)
+  /pending.json         slots held by permits Parks has not issued yet (collected here, see pending.py)
+  POST /admin/pending   run the pending read now; X-Upload-Key; ?limit=N&weeks=N&save=0 for a test
+  /status               when the data was last uploaded, how old the permits are, how the last
+                        pending read went (no sign-in)
   /healthz              ok (no sign-in)
   /login, /auth/callback, /logout   Google sign-in
 
@@ -33,6 +36,9 @@ Environment
   HOME_ORG_FULL         its full name, used in the permit holder list
   HOME_SOURCE           one line on where its requests come from, shown under the title
   CITY_TILES=0          leave out the streets and 3D buildings (tiles.openfreemap.org)
+
+  Pending requests (pending.py): PENDING_TIMES (default 05:00,17:30 New York; "off"),
+  PENDING_DELAY (default 0.5 s), HOME_HOLDERS (holder names to leave out)
 """
 import base64
 import gzip
@@ -42,12 +48,15 @@ import json
 import os
 import secrets
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pending
 
 APP = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(APP, "public", "index.html")
@@ -57,6 +66,7 @@ HOST = os.environ.get("HOST", "127.0.0.1")   # Railway needs 0.0.0.0; the defaul
 UPLOAD_KEY = os.environ.get("UPLOAD_KEY", "")
 MAX_UPLOAD = 64 * 1024 * 1024
 FILES = {"planner.json": "application/json", "geo.json": "application/json", "logo.png": "image/png"}
+SERVED = {**FILES, "pending.json": "application/json"}   # pending.json is written here, never uploaded
 
 PUBLIC = os.environ.get("PUBLIC_ACCESS", "").strip().lower() in ("1", "true", "yes")
 G_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -194,6 +204,10 @@ def status():
         out["scrapedAt"], out["generatedAt"] = d.get("scrapedAt"), d.get("generatedAt")
     except Exception:  # noqa: BLE001
         pass
+    ps = pending.read_status(DATA)
+    last = ps.get("last") or {}
+    out["pending"] = {"lastOk": ps.get("lastOk"), "lastRun": {k: last.get(k) for k in (
+        "started", "finished", "ok", "fields", "weeks", "requests", "failures", "slots", "error") if k in last}}
     return out
 
 
@@ -291,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/config.json":
             return self.send(200, json.dumps(config()), "application/json")
         name = "index.html" if u.path in ("/", "/index.html") else u.path.lstrip("/")
-        if name != "index.html" and name not in FILES:
+        if name != "index.html" and name not in SERVED:
             return self.send(404, "Not found", "text/plain")
         gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
         try:
@@ -300,11 +314,13 @@ class Handler(BaseHTTPRequestHandler):
             if name == "planner.json":
                 return self.send(404, "No field data has been uploaded yet.", "text/plain")
             return self.send(404, "Not found", "text/plain")
-        ctype = "text/html; charset=utf-8" if name == "index.html" else FILES[name]
+        ctype = "text/html; charset=utf-8" if name == "index.html" else SERVED[name]
         self.send(200, body, ctype, {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"} if zipped else None)
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
+        if u.path == "/admin/pending":
+            return self.admin_pending(urllib.parse.parse_qs(u.query))
         if not u.path.startswith("/upload/"):
             return self.send(404, "Not found", "text/plain")
         name = u.path[len("/upload/"):]
@@ -329,7 +345,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, json.dumps({"saved": name, "bytes": len(body)}), "application/json")
 
 
+    def admin_pending(self, q):
+        if not UPLOAD_KEY or not hmac.compare_digest(self.headers.get("X-Upload-Key") or "", UPLOAD_KEY):
+            return self.send(403, "Wrong upload key.", "text/plain")
+        num = lambda k: int((q.get(k) or ["0"])[0] or 0)  # noqa: E731
+        if (q.get("save") or ["1"])[0] == "0":
+            # A test: a few fields and weeks, nothing saved, answered when done.
+            st = pending.collect(DATA, limit=min(num("limit") or 5, 50), weeks_limit=min(num("weeks") or 1, 4),
+                                 save=False, log=log)
+            return self.send(200, json.dumps(st, indent=1), "application/json")
+        threading.Thread(target=pending.run_and_record, args=(DATA, log), daemon=True).start()
+        self.send(202, json.dumps({"started": True, "watch": "/status"}), "application/json")
+
+
 if __name__ == "__main__":
     mode = "open access" if PUBLIC else "Google sign-in" if AUTH_READY else "NOT SERVING (no access mode set)"
     log(f"{TITLE} on {HOST}:{PORT}, data in {DATA}, {mode}, uploads {'on' if UPLOAD_KEY else 'off'}")
+    pending.start_timer(DATA, log)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

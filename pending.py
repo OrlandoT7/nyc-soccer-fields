@@ -1,0 +1,262 @@
+"""
+Pending requests: field slots NYC Parks' map shows taken by a permit it has not issued yet.
+
+The issued-permit downloads the field data is built from list only issued permits, so a slot held
+by a permit still on its way through Parks would read as free. Parks' own availability map does
+not: it reads a public JSON API (no sign-in), one field and one week per request:
+
+    GET https://www.nycgovparks.org/api/athletic-fields?location=<SYSTEM>&date=<YYYY-MM-DD>
+    -> {"availability": {"<unix start of a half hour>": {"in_season": true, "is_issued": false,
+                          "num_pending_permits": 0, "permit_holder": ..., "permit_number": ...}}}
+
+A free half hour is absent. Anything in season and not `is_issued` is what this collects. The server
+runs it on a timer (PENDING_TIMES, New York time) for every field in planner.json that carries its
+Parks map id (`sys`), for every week planner.json covers, and writes pending.json beside it:
+
+    {"generatedAt": ..., "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute], ...]}
+
+No holder names are kept: the page shows these as "Pending request" and counts them in no group's
+hours. A run that Parks refuses three times in a row stops and keeps the previous pending.json.
+
+Environment
+  PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,17:30); "off" disables
+  PENDING_DELAY     seconds between requests (default 0.5)
+  HOME_HOLDERS      comma-separated holder names to leave out (the home organisation's own
+                    permits, which the data already shows as its own)
+"""
+import json
+import os
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+API = "https://www.nycgovparks.org/api/athletic-fields"
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+SLOT = 1800
+MAX_WEEKS = 27
+LOCK = threading.Lock()
+
+
+def eastern_offset(utc):
+    """New York's UTC offset at a UTC datetime: EDT from the 2nd Sunday of March 02:00 to the 1st
+    Sunday of November 02:00, else EST. Written out so the server needs no tz database."""
+    y = utc.year
+
+    def sunday(month, n):
+        d = date(y, month, 1)
+        d += timedelta(days=(6 - d.weekday()) % 7)
+        return d + timedelta(weeks=n - 1)
+
+    start = datetime.combine(sunday(3, 2), datetime.min.time(), timezone.utc) + timedelta(hours=7)
+    end = datetime.combine(sunday(11, 1), datetime.min.time(), timezone.utc) + timedelta(hours=6)
+    return timedelta(hours=-4) if start <= utc < end else timedelta(hours=-5)
+
+
+def ny(ts):
+    utc = datetime.fromtimestamp(ts, timezone.utc)
+    return (utc + eastern_offset(utc)).replace(tzinfo=None)
+
+
+def ny_now():
+    return ny(time.time())
+
+
+def classify(status, body):
+    """'ok' | 'refused' | 'server_error' | 'bad_json'. A 202, 403 or 429 is Parks saying stop."""
+    if status in (0, 202, 403, 429):
+        return "refused"
+    if status >= 500:
+        return "server_error"
+    if status != 200:
+        return "refused"
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return "bad_json"
+    if not isinstance(doc, dict) or not isinstance(doc.get("availability", {}), dict):
+        return "bad_json"
+    return "ok"
+
+
+def unissued(doc, skip=frozenset()):
+    """[(start_unix, permit_number)] for in-season half hours held by a permit not yet issued."""
+    out = []
+    for ts, v in (doc.get("availability") or {}).items():
+        if not isinstance(v, dict) or not v.get("in_season") or v.get("is_issued") is True:
+            continue
+        if (v.get("permit_holder") or "").strip().lower() in skip:
+            continue
+        out.append((int(ts), v.get("permit_number") or ""))
+    return out
+
+
+def blocks(sysid, half_hours):
+    """Merge consecutive half hours of one permit into [sys, date, startMinute, endMinute]."""
+    rows, cur = [], None
+    for ts, num in sorted(set(half_hours), key=lambda x: (str(x[1]), x[0])):
+        if cur and cur[2] == ts and cur[3] == num:
+            cur[2] = ts + SLOT
+        else:
+            cur and rows.append(cur)
+            cur = [ts, ts, ts + SLOT, num]
+    cur and rows.append(cur)
+    out = []
+    for a, _, b, _ in rows:
+        s, e = ny(a), ny(b)
+        end = 1440 if e.date() != s.date() else e.hour * 60 + e.minute
+        out.append([sysid, s.date().isoformat(), s.hour * 60 + s.minute, end])
+    return out
+
+
+def fetch(sysid, week, timeout=30):
+    url = API + "?" + urllib.parse.urlencode({"location": sysid, "date": week.isoformat()})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception:  # noqa: BLE001 — network trouble reads as a refusal, never as "nothing pending"
+        return 0, ""
+
+
+def targets(data_dir):
+    with open(os.path.join(data_dir, "planner.json")) as f:
+        d = json.load(f)
+    systems = sorted({f["sys"] for f in d.get("fields", []) if f.get("sys")})
+    first = ny_now().date()
+    last = date.fromisoformat(d["rangeEnd"])
+    weeks = []
+    w = first
+    while w <= last and len(weeks) < MAX_WEEKS:
+        weeks.append(w)
+        w += timedelta(weeks=1)
+    return systems, weeks
+
+
+def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
+    """One run. Returns its status dict; writes pending.json only for a whole, unrefused run."""
+    if not LOCK.acquire(blocking=False):
+        return {"ok": False, "error": "a run is already going"}
+    try:
+        delay = float(os.environ.get("PENDING_DELAY", "0.5")) if delay is None else delay
+        skip = frozenset(h.strip().lower() for h in os.environ.get("HOME_HOLDERS", "").split(",") if h.strip())
+        systems, weeks = targets(data_dir)
+        if limit:
+            systems = systems[:limit]
+        if weeks_limit:
+            weeks = weeks[:weeks_limit]
+        st = {"started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fields": len(systems),
+              "weeks": len(weeks), "requests": 0, "failures": 0, "ok": False}
+        if not systems:
+            st["error"] = "planner.json has no field map ids (sys) yet"
+            return st
+        slots, refused, last_bad = [], 0, ""
+        for w in weeks:
+            for sysid in systems:
+                status, body = fetch(sysid, w)
+                st["requests"] += 1
+                verdict = classify(status, body)
+                if verdict == "ok":
+                    refused = 0
+                    slots += blocks(sysid, unissued(json.loads(body), skip))
+                else:
+                    st["failures"] += 1
+                    last_bad = f"{verdict} (HTTP {status}) on {sysid} {w}"
+                    refused = refused + 1 if verdict == "refused" else 0
+                    if refused >= 3 or st["failures"] > max(20, len(systems) * len(weeks) // 50):
+                        st["error"] = f"stopped after {st['requests']} requests: {last_bad}"
+                        log(f"pending: {st['error']}")
+                        return st
+                time.sleep(delay)
+        st.update(ok=True, slots=len(slots), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        if last_bad:
+            st["lastFailure"] = last_bad
+        if save:
+            doc = {"generatedAt": st["finished"], "slots": sorted(slots)}
+            fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
+            with os.fdopen(fd, "w") as f:
+                json.dump(doc, f, separators=(",", ":"))
+            os.replace(tmp, os.path.join(data_dir, "pending.json"))
+        else:
+            st["sample"] = sorted(slots)[:10]
+        log(f"pending: {st['requests']} requests, {st['failures']} failed, {len(slots)} blocks")
+        return st
+    except Exception as e:  # noqa: BLE001
+        st = locals().get("st") or {}
+        st.update(ok=False, error=f"{type(e).__name__}: {e}")
+        return st
+    finally:
+        LOCK.release()
+
+
+# ── the timer ──
+
+def _record(data_dir, st):
+    path = os.path.join(data_dir, "pending_status.json")
+    try:
+        with open(path) as f:
+            prev = json.load(f)
+    except Exception:  # noqa: BLE001
+        prev = {}
+    prev["last"] = st
+    if st.get("ok"):
+        prev["lastOk"] = st.get("finished")
+    fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pstatus-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(prev, f, indent=1)
+    os.replace(tmp, path)
+
+
+def read_status(data_dir):
+    try:
+        with open(os.path.join(data_dir, "pending_status.json")) as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def run_and_record(data_dir, log=print):
+    st = collect(data_dir, log=log)
+    if st.get("error") != "a run is already going":
+        _record(data_dir, st)
+    return st
+
+
+def next_run(now, times):
+    """The next HH:MM in `times` after `now` (both New York wall time)."""
+    cands = []
+    for t in times:
+        h, m = map(int, t.split(":"))
+        c = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        cands.append(c if c > now else c + timedelta(days=1))
+    return min(cands)
+
+
+def start_timer(data_dir, log=print):
+    spec = os.environ.get("PENDING_TIMES", "05:00,17:30").strip()
+    if spec.lower() in ("off", "0", "no", ""):
+        log("pending: timer off")
+        return
+    times = [t.strip() for t in spec.split(",") if t.strip()]
+
+    def loop():
+        # A fresh deploy with no recent read does one soon, so a restart never leaves the page bare.
+        last = read_status(data_dir).get("lastOk")
+        if not last or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() > 14 * 3600:
+            time.sleep(120)
+            if os.path.exists(os.path.join(data_dir, "planner.json")):
+                run_and_record(data_dir, log)
+        while True:
+            now = ny_now()
+            wait = (next_run(now, times) - now).total_seconds()
+            log(f"pending: next read in {wait / 3600:.1f} h")
+            time.sleep(max(60, wait))
+            if os.path.exists(os.path.join(data_dir, "planner.json")):
+                run_and_record(data_dir, log)
+
+    threading.Thread(target=loop, name="pending", daemon=True).start()

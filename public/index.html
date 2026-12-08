@@ -110,12 +110,18 @@ input[type=range]{accent-color:var(--free);width:140px}
 .line .st{font-weight:500}
 .line .then{color:var(--mute);font-size:12.5px}
 .f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#fbbf24}
+.bl{font:600 11px/1 var(--sans,system-ui),sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#c9d3f0;text-shadow:0 1px 3px #000,0 0 8px #000;pointer-events:none;white-space:nowrap}
 .tr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px}.ts{display:inline-flex;align-items:center;gap:5px}
 .rb{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;color:#fff;font:700 10.5px/1 system-ui,sans-serif;font-style:normal}.rb.dk{color:#111}.rb+.rb{margin-left:-2px}
 .bb{font-style:normal;font-size:10.5px;font-weight:700;padding:1px 5px;border-radius:4px;background:#0f61a9;color:#fff}
 .bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
 .bl{font-size:11.5px;color:var(--mute);white-space:nowrap}
 .day{position:relative;height:8px;border-radius:4px}
+/* Hour marks every 4 hours, and the searched window outlined, on a result's bar. */
+.day.tk{height:10px;background-blend-mode:normal}.day.tk::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(90deg,transparent calc(26.67% - 1px),rgba(8,12,24,.75) calc(26.67% - 1px) 26.67%,transparent 26.67% calc(53.33% - 1px),rgba(8,12,24,.75) calc(53.33% - 1px) 53.33%,transparent 53.33% calc(80% - 1px),rgba(8,12,24,.75) calc(80% - 1px) 80%,transparent 80%)}
+.day .win{position:absolute;top:-3px;bottom:-3px;border:1.5px solid var(--ink);border-radius:5px;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.dtk{position:relative;height:12px;margin-top:3px;font:10px/1 var(--mono,monospace);color:var(--faint,var(--mute))}.dtk span{position:absolute;transform:translateX(-50%)}.dtk span:first-child{transform:none}.dtk span:last-child{transform:translateX(-100%)}
 .slot{position:absolute;top:-3px;bottom:-3px;border:1.5px solid #fff;border-radius:4px;pointer-events:none}
 .strip{display:flex;gap:3px}
 .c{flex:1;height:8px;border-radius:3px;background:var(--held)}
@@ -558,7 +564,10 @@ function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
   if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
   if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
   if(s==='d')return `No lights after ${tm(x.dk)}`;return ''}
-function bar(segs,fn){return `<div class="day" style="background:${barBG(segs)}" data-tf="${tipId(fn)}"></div>`}
+function bar(segs,fn,w){const pc=m=>(Math.max(D0,Math.min(D1,m))-D0)/(D1-D0)*100;
+  return `<div class="day${w?' tk':''}" style="background:${barBG(segs)}" data-tf="${tipId(fn)}">${w&&w[1]>w[0]?`<i class="win" style="left:${pc(w[0])}%;width:${pc(w[1])-pc(w[0])}%"></i>`:''}</div>${w?DTK:''}`}
+// Time marks under a result's bar: 8 am, noon, 4 pm, 8 pm, 11 pm.
+const DTK=`<div class="dtk">${[[480,'8a'],[720,'12p'],[960,'4p'],[1200,'8p'],[1380,'11p']].map(([m,t])=>`<span style="left:${(m-D0)/(D1-D0)*100}%">${t}</span>`).join('')}</div>`;
 function runsText(segs,holderAt){
   const parts=[];let i=0;
   while(i<NSEG){let j=i;while(j<NSEG&&segs[j]===segs[i])j++;const a=tm(D0+i*SEG),b=tm(D0+j*SEG),s=segs[i];
@@ -631,7 +640,7 @@ function rowHTML(r){
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?` · <span class="o">${ORG} on ${r.no} wk</span>`:''}</div></div>
-  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`))}
+  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
   ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
 }
@@ -721,7 +730,7 @@ function select(fi){
   else renderMap(false);
 }
 // ---- map: the city at one date and time, after soccerfields.fyi ------------
-let map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
+let progMove=true,map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
 const MCOL={f:'#34d399',h:'#f43f5e',q:'#9aa1ae',o:'#7c82b8',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
 const MBAR={...MCOL,p:'#f59e0b',d:'#232a4d',x:'#3a4150'};
 const HCOL=['#f5b83d','#f2994a','#c084fc','#f472b6','#e5484d','#a3a3a3'];
@@ -830,7 +839,7 @@ function areaCardHTML(){
   if(!A.tot)return head+`<p class="note" style="margin:8px 0 0">${whoEmpty()}</p>`;
   const top=A.list[0][1].m,shown=mmore?A.list:A.list.slice(0,8),T=A.list.slice(0,10),rest=A.tot-T.reduce((t,[,v])=>t+v.m,0);
   const fm=A.list.filter(([,v])=>v.mine).reduce((t,[,v])=>t+v.m,0),fpc=fm/A.tot*100;
-  const where=mboro==='*'?'across NYC':mboro?`in ${BORO[mboro]}`:'on screen';
+  const where=mboro==='*'?'across NYC':mboro?`in ${BORO[mboro]}`:`on screen${boroList()?' in '+boroList():''}`;
   return head+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
   <p class="note" style="margin:2px 0 0">${A.nf} fields ${where} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
@@ -851,6 +860,41 @@ function transitHTML(p,big){
   const bus=(p.bus||[]).length?`<span class="ts"><i class="bb">Bus</i><span>${p.bus.map(esc).join(', ')}</span></span>`:'';
   return `<div class="tr">${sub||'<span class="ts note">No subway within a 15-minute walk</span>'}${bus}</div>`;
 }
+// Borough names over the map at city zoom. HTML markers, so no map font is needed.
+const BOROPT={M:[-73.968,40.785],X:[-73.866,40.846],B:[-73.947,40.646],Q:[-73.80,40.715],R:[-74.152,40.581]};
+let boroMk=[];
+function addBoroLabels(){
+  boroMk=Object.entries(BOROPT).map(([k,ll])=>{const el=document.createElement('div');el.className='bl';el.textContent=BORO[k];
+    return new maplibregl.Marker({element:el}).setLngLat(ll).addTo(map)});
+  const show=()=>{const on=map.getZoom()<12.3;for(const m of boroMk)m.getElement().style.display=on?'':'none'};
+  map.on('zoom',show);show();
+}
+// MTA stops near the parks: a subway icon (circle) and a bus icon (rounded square), drawn here.
+function mtaIcon(kind){const S=48,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
+  x.fillStyle=kind==='sub'?'#0039A6':'#0F61A9';x.strokeStyle='#fff';x.lineWidth=3;
+  x.beginPath();if(kind==='sub')x.arc(S/2,S/2,S/2-2,0,Math.PI*2);else x.roundRect(2,2,S-4,S-4,10);x.fill();x.stroke();
+  x.fillStyle='#fff';
+  if(kind==='sub'){x.beginPath();x.roundRect(14,10,20,22,5);x.fill();x.fillStyle='#0039A6';x.fillRect(17,14,14,7);
+    x.beginPath();x.arc(19,27,2,0,7);x.arc(29,27,2,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2.5;x.beginPath();x.moveTo(17,32);x.lineTo(13,38);x.moveTo(31,32);x.lineTo(35,38);x.stroke()}
+  else{x.beginPath();x.roundRect(11,10,26,24,4);x.fill();x.fillStyle='#0F61A9';x.fillRect(14,14,20,8);
+    x.beginPath();x.arc(17,29,2,0,7);x.arc(31,29,2,0,7);x.fill();x.fillStyle='#fff';x.fillRect(14,34,5,4);x.fillRect(29,34,5,4)}
+  return x.getImageData(0,0,S,S)}
+function addTransit(){
+  const T=G.transit;if(!T)return;
+  map.addImage('mta-sub',mtaIcon('sub'),{pixelRatio:2});map.addImage('mta-bus',mtaIcon('bus'),{pixelRatio:2});
+  const fc=(rows,f)=>({type:'FeatureCollection',features:rows.map(r=>({type:'Feature',properties:f(r),geometry:{type:'Point',coordinates:[r[1],r[0]]}}))});
+  map.addSource('sub',{type:'geojson',data:fc(T.sub,r=>({n:r[2],r:r[3]}))});
+  map.addSource('bus',{type:'geojson',data:fc(T.bus,r=>({r:r[2]}))});
+  map.addLayer({id:'bus',type:'symbol',source:'bus',minzoom:14.5,layout:{'icon-image':'mta-bus','icon-size':['interpolate',['linear'],['zoom'],14.5,.6,17,.9],'icon-allow-overlap':false}});
+  map.addLayer({id:'sub',type:'symbol',source:'sub',minzoom:11.5,layout:{'icon-image':'mta-sub','icon-size':['interpolate',['linear'],['zoom'],11.5,.45,15,.85],'icon-allow-overlap':true}});
+  for(const id of ['sub','bus']){
+    map.on('mouseenter',id,()=>map.getCanvas().style.cursor='default');
+    map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';pop&&pop.remove()});
+    map.on('mousemove',id,e=>{const p=e.features[0].properties;
+      pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
+      pop.setLngLat(e.lngLat).setHTML(id==='sub'?`<div class="hv"><b>${esc(p.n)}</b><div class="hvf" style="margin-top:4px">${(p.r||'').split(' ').filter(Boolean).map(bullet).join('')}</div></div>`
+        :`<div class="hv"><b>Bus stop</b><div class="hvf">${esc((p.r||'').split(' ').join(', '))}</div></div>`).addTo(map)})}
+}
 function renderCard(){
   const simple=state.mapMode!=='detailed',c=$('#mcard');
   if(sel!==null){c.hidden=false;c.innerHTML=mapCardHTML()}
@@ -859,7 +903,7 @@ function renderCard(){
 }
 function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
-  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="https://www.nycgovparks.org/permits/field-and-court/issued/${encodeURIComponent(p.code)}" target="_blank" rel="noopener">Permits ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
+  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="https://www.nycgovparks.org/permits/field-and-court/issued/${encodeURIComponent(p.code)}" target="_blank" rel="noopener">Permits ↗</a> · <a class="f" href="https://www.nycgovparks.org/permits/field-and-court/map" target="_blank" rel="noopener" title="Parks' live availability map: check a slot yourself">Parks map ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
   <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit field':'Not lit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
   ${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
@@ -871,6 +915,7 @@ const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="backg
 let mboro='';
 const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
 function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
+  progMove=true;
   if(!k){map.fitBounds(NYC,{padding:40,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});return}
   countView();
   let a=[180,90,-180,-90];for(const f of D.fields){if(D.parks[f.p].boro!==k)continue;const ll=f.ll||D.parks[f.p].ll;if(!ll)continue;
@@ -885,6 +930,9 @@ function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,
   el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
 }
+// The boroughs with a field on screen, as words: "Manhattan and Brooklyn".
+function boroList(){const seen=new Set();D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
+  const n=[...'MBQXR'].filter(k=>seen.has(k)).map(k=>BORO[k]);return n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`}
 function areaName(){
   if(!mapOK)return 'Fields that allow soccer';if(mboro==='*')return 'Every NYC field';if(mboro)return `${BORO[mboro]} fields`;const seen=new Set();
   D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
@@ -948,7 +996,7 @@ function paintMap(){
 function flyTo(fi){
   if(!mapOK||fi===null)return;const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return;
   if(mboro&&mboro!=='*'&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
-  map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
+  progMove=true;map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
 }
 // Never zoom out past the whole city: the floor is the zoom that just fits the five boroughs.
 function floorZoom(){if(!map)return;const c=map.cameraForBounds(NYC,{padding:10});if(c&&isFinite(c.zoom))map.setMinZoom(Math.max(8,c.zoom))}
@@ -959,17 +1007,17 @@ async function openMap(){
   try{
     const [g]=await Promise.all([G?Promise.resolve(G):getJSON('geo.json'),loadLib()]);G=g;
     G.outlined=new Set(G.fields.features.map(f=>f.properties.f));G.points=pointsFC();
-    // With the city drawn, open close up on Lower Manhattan and Downtown Brooklyn, tilted, so it reads as the city; without it, all five boroughs.
-    if(!CFG.cityTiles&&!mboro)mboro='*';   // opening on all five boroughs counts them all
-    map=new maplibregl.Map({container:'mapbox',attributionControl:false,...(CFG.cityTiles?{center:[-73.996,40.709],zoom:14.3,pitch:58,bearing:-28}:{bounds:NYC,pitch:45,bearing:-20}),maxBounds:LIMIT,maxPitch:75,
+        if(!mboro)mboro='*';   // the map opens on All NYC, so its cards count every field
+    map=new maplibregl.Map({container:'mapbox',attributionControl:false,bounds:NYC,pitch:45,bearing:-20,maxBounds:LIMIT,maxPitch:75,
       style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
     map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
       d.innerHTML=`<button type="button" class="dim" aria-label="Show flat 2D map">2D</button>`;const b=d.firstChild;
       b.onclick=()=>{threeD=!threeD;b.textContent=threeD?'2D':'3D';b.setAttribute('aria-label',threeD?'Show flat 2D map':'Show tilted 3D map');
-        map.easeTo({pitch:threeD?55:0,bearing:threeD?-20:0,duration:800})};return d},onRemove(){}},'bottom-right');
+        progMove=true;map.easeTo({pitch:threeD?55:0,bearing:threeD?-20:0,duration:800})};return d},onRemove(){}},'bottom-right');
     map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'NYC Open Data · NYC Parks permits'}),'bottom-right');
     map.on('load',()=>{
+      progMove=false;   // the opening view is placed; from here a move is the person's unless marked
       floorZoom();
       map.addSource('shore',{type:'geojson',data:G.shore});map.addSource('parks',{type:'geojson',data:G.parks});
       map.addSource('fields',{type:'geojson',data:G.fields});map.addSource('points',{type:'geojson',data:G.points});
@@ -1000,6 +1048,11 @@ async function openMap(){
       const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,1]});
       map.addLayer({id:'far',type:'circle',source:'points',maxzoom:13.5,paint:pt(3.5)});
       map.addLayer({id:'points',type:'circle',source:'points',minzoom:13.5,filter:['==',['get','o'],0],paint:pt(3)});
+      // Borough lines, so the five read apart: a lit edge around each, and its name when zoomed out.
+      map.addLayer({id:'boroline',type:'line',source:'shore',paint:{'line-color':'#7d8fc4','line-opacity':['interpolate',['linear'],['zoom'],9,.8,14,.35],
+        'line-width':['interpolate',['linear'],['zoom'],9,1.6,14,1],'line-dasharray':[3,2]}},'parks');
+      addBoroLabels();
+      addTransit();
       const lab={f:'No permit',h:'Permitted',q:'Pending request',o:ORG,d:'Dark: not lit',x:'Closed',n:'No data'};
       for(const id of ['fields','points','far']){
         map.on('click',id,e=>{const fi=e.features[0].properties.f;select(fi);flyTo(fi)});
@@ -1013,7 +1066,9 @@ async function openMap(){
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
-      map.on('movestart',e=>{if(e.originalEvent&&mboro){mboro='';AREA=null;$('#mboro').innerHTML=boroBtns()}});
+      // Moves the page makes (a borough button, a field, 3D/2D) set progMove first. Any other move
+      // (drag, scroll, pinch, double-click, the zoom buttons) is the person's: counts follow the screen.
+      map.on('moveend',()=>{if(progMove){progMove=false;return}if(mboro){mboro='';AREA=null;$('#mboro').innerHTML=boroBtns();countView();renderCard()}});
       mapOK=true;renderMap(true);flyTo(sel);
     });
   }catch(err){$('#mpan').innerHTML=`<p class="note">The map could not load: ${esc(err.message)}</p>`}
@@ -1103,8 +1158,12 @@ addEventListener('hashchange',()=>setView(location.hash==='#map'?'map':'find'));
 fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   CFG={...CFG,...c};ORG=CFG.org||'';FI=CFG.logo?`<img class="fi" src="${esc(CFG.logo)}" alt="">`:'';
   document.title=CFG.title;$('h1').textContent=CFG.title;SNAME.o=ORG;SNAME.p=ORG+' pending';
-  return getJSON('planner.json','Loading field data')}).then(d=>{
+  return getJSON('planner.json','Loading field data')})
+  // Pending requests the server reads from Parks' map, by field map id and date. Absent off the server.
+  .then(d=>fetch('pending.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.pendingDoc=p;return d})).then(d=>{
   D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
+  if(D.pendingDoc&&D.pendingDoc.slots){const bySys=new Map(D.fields.map((f,i)=>[f.sys,i]).filter(([k])=>k)),d0=Date.parse(D.rangeStart+'T00:00:00Z');
+    for(const [sy,dt,s,e] of D.pendingDoc.slots){const fi=bySys.get(sy),d=Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5);if(fi!==undefined&&d>=0)D.pending.push([fi,d,s,e])}}
   // No home organisation configured: its permits are just permits, and its requests are not shown.
   if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
   HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;
