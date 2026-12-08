@@ -17,6 +17,7 @@ Times are **minutes after midnight**, New York time. Days are **day offsets from
 | `fields` | `[{p, id, sport, surf, lit, full, dims, youth, ll}]` | `p` = index into `parks`; `id` as Parks names it (`Soccer-01`); sport code (`SCR`, `FTB`, `FFB`, `MPPA`); surface; floodlit; full-size; dimensions; youth-only; `[lat, lng]` |
 | `free` | `[[field, day, start, end]]` | open windows Parks shows as bookable |
 | `held` | `[[field, day, start, end, org, type, home]]` | issued permits. `org` indexes `orgs`, `type` indexes `types`. `home` is `1` when the permit belongs to the home organisation, else `0` |
+| `pending` | `[[field, day, start, end]]` | optional. Slots with a request Parks has not issued yet. Shown grey as "Pending request": never free, never counted in any group's hours |
 | `orgs` | `[name]` | permit holders as Parks files them |
 | `types` | `[name]` | permit types; ones matching `maintenance`, `turf care` or `closure` count as closed for works, not booked |
 | `ours` | `[[field, day, start, end, status, request]]` | optional: the home organisation's requests not yet issued. `status` indexes `statuses`; `request` is the Parks request number |

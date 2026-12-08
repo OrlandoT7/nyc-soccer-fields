@@ -29,6 +29,9 @@ button,select,input{font:inherit;color:inherit}
 .nav a{color:var(--mute);text-decoration:none;padding:6px 14px;border-radius:999px;min-height:36px;display:inline-flex;align-items:center}
 .nav a[aria-current=page]{background:#ffffff14;color:#fff}
 .fresh{width:100%;color:var(--mute);font-size:12.5px;margin-top:-2px}
+.upd{display:inline-flex;align-items:center;gap:6px;margin-right:10px;padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--free) 40%,transparent);color:var(--ink);font-weight:500}
+.upd i{width:7px;height:7px;border-radius:50%;background:var(--free)}
+.upd.old{border-color:#f59e0b88}.upd.old i{background:#f59e0b}
 .ctl{padding:10px max(3vw,16px) 12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;border-bottom:1px solid var(--line)}
 .grp{display:flex;flex-direction:column;gap:4px}
 .grp>label,.lab{font-size:12px;color:var(--mute)}
@@ -106,7 +109,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:10px;font-size:14px}
 .line .st{font-weight:500}
 .line .then{color:var(--mute);font-size:12.5px}
-.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}
+.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}
 .bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
 .bl{font-size:11.5px;color:var(--mute);white-space:nowrap}
 .day{position:relative;height:8px;border-radius:4px}
@@ -114,7 +117,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .strip{display:flex;gap:3px}
 .c{flex:1;height:8px;border-radius:3px;background:var(--held)}
 .c.f{background:var(--free)}.c.o{background:var(--ours)}.c.d{background:var(--dark)}
-.c.p{background:#f59e0b}.c.n{background:var(--x1)}
+.c.p{background:#f59e0b}.c.q{background:#8b93a3}.c.n{background:var(--x1)}
 .fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#fcd34d}.fyb+.fyb{margin-top:12px}
 .c.x{background:repeating-linear-gradient(135deg,var(--x1) 0 3px,var(--x2) 3px 6px)}
 .btn{color:var(--ink);border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
@@ -282,7 +285,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 .hpill{color:#047857}
 .frow:hover,.hlb:hover{background:#0f172a06}.lnk:hover{background:#0f172a0d}.hlb.on{background:#0f172a0a;outline-color:#0f172a24}
 .dlc.soon .dls b,.tag.pe,.fyl .st.p,.fyx b.pe,.wd.p,.ftl b.pe{color:#b45309}
-.f{color:#047857}.h{color:#dc2626}.d,.x{color:var(--mute)}
+.f{color:#047857}.h{color:#dc2626}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}
 .cnt b.h,.stat .sa .h{color:#e11d48}.cnt b.x{color:#64748b}.stat .sa .x,.stat .sa .d{color:#4338ca}
 .fn2{color:#0f172a}
 .slot{border-color:#0f172a}.tick{background:#0f172a}
@@ -318,7 +321,7 @@ const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DAYL=['Sunday','Monday','
 const BORO={M:'Manhattan',B:'Brooklyn',Q:'Queens',X:'Bronx',R:'Staten Island'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const D0=480,D1=1380,SEG=15,NSEG=(D1-D0)/SEG;
-const COL={f:'#34d399',h:'#e5484d',o:'#6d73a6',p:'#f59e0b',d:'#2a2d35',x:'#1d2027'};
+const COL={f:'#34d399',h:'#e5484d',q:'#8b93a3',o:'#6d73a6',p:'#f59e0b',d:'#2a2d35',x:'#1d2027'};
 // Follow the computer's light or dark setting. Only the two "off" shades change:
 // near-black dark/closed would read as heavy ink on a white page.
 const LIGHT=matchMedia('(prefers-color-scheme: light)');
@@ -329,7 +332,7 @@ let CFG={title:'NYC Soccer Fields',org:'',orgFull:'',logo:'',source:'',cityTiles
 const tm=m=>{if(m>=1440)return 'midnight';const h=Math.floor(m/60),mm=m%60;return `${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'AM':'PM'}`};
 const dur=m=>m>=60?`${Math.floor(m/60)} hr${m%60?' '+m%60+' min':''}`:`${m} min`;
 const surfKind=s=>/synthetic/i.test(s)?'Turf':/natural/i.test(s)?'Grass':s||'Unknown';
-let D,G,base,byFD,heldFD,oursFD,worksFD,LINK,res=[],shown=40,sel=null,parkSel=null,view='find';
+let D,G,base,byFD,heldFD,oursFD,worksFD,pendFD,LINK,res=[],shown=40,sel=null,parkSel=null,view='find';
 const KEY='fieldPlanner.v1';
 const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const dayIdx=dt=>Math.round((dt-base)/864e5);
@@ -358,6 +361,8 @@ function index(){
   for(const m of byPark.values())for(const [id,i] of m){if(!/[AB]$/.test(id))continue;const b=m.get(id.slice(0,-1));
     if(b!==undefined){link(i,b);link(b,i)}}
   for(const o of D.ours)put(oursFD,o[0]*1000+o[1],o);
+  // Requests Parks has not issued yet: Parks' map shows the slot unavailable, so do we. No holder, no hours.
+  pendFD=new Map();for(const q of D.pending)put(pendFD,q[0]*1000+q[1],q);
 }
 const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,lit:false,full:false,mapMode:'simple'});
 let state;
@@ -386,10 +391,10 @@ function dayOf(fi,d){
   const f=D.fields[fi],k=fi*1000+d,dk=f.lit?1440:D.dusk[d];
   const free=(byFD.get(k)||[]).map(([a,b])=>[a,Math.min(b,dk)]).filter(([a,b])=>b>a);
   const L=LINK.get(fi)||[],get=M=>L.length?[...(M.get(k)||[]),...L.flatMap(g=>M.get(g*1000+d)||[])]:(M.get(k)||[]);
-  const held=get(heldFD),ours=get(oursFD),works=get(worksFD);
+  const held=get(heldFD),ours=get(oursFD),works=get(worksFD),pend=get(pendFD);
   const at=(a,b)=>{
     const o=ours.filter(x=>x[2]<b&&x[3]>a),h=held.filter(x=>x[2]<b&&x[3]>a);
-    if(o.length||h.some(x=>x[6]))return 'o';if(works.some(x=>x[2]<b&&x[3]>a))return 'x';if(h.length)return 'h';
+    if(o.length||h.some(x=>x[6]))return 'o';if(works.some(x=>x[2]<b&&x[3]>a))return 'x';if(h.length)return 'h';if(pend.some(x=>x[2]<b&&x[3]>a))return 'q';
     if(free.some(([p,q])=>p<=a&&q>=b))return 'f';
     return !f.lit&&b>dk?'d':'x';
   };
@@ -397,9 +402,9 @@ function dayOf(fi,d){
   const [S,E]=win(d),i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG)),ws=segs.slice(i0,i1);
   const fm=freeRuns(segs,S,E).reduce((t,[a,b])=>t+b-a,0);
   let st=at(S,E);
-  if(state.mode==='all')st=fm?'f':ws.includes('o')?'o':ws.includes('h')?'h':ws.filter(x=>x==='d').length>ws.length/2?'d':'x';
+  if(state.mode==='all')st=fm?'f':ws.includes('o')?'o':ws.includes('h')?'h':ws.includes('q')?'q':ws.filter(x=>x==='d').length>ws.length/2?'d':'x';
   let j=i0;while(j<NSEG&&segs[j]==='f')j++;
-  return {fi,d,dk,segs,S,E,fm,until:segs[i0]==='f'?D0+j*SEG:0,st,held:held.filter(x=>x[2]<E&&x[3]>S),ours:ours.filter(x=>x[2]<E&&x[3]>S),works:works.filter(x=>x[2]<E&&x[3]>S),allWorks:works,allHeld:held,allOurs:ours};
+  return {fi,d,dk,segs,S,E,fm,until:segs[i0]==='f'?D0+j*SEG:0,st,held:held.filter(x=>x[2]<E&&x[3]>S),ours:ours.filter(x=>x[2]<E&&x[3]>S),works:works.filter(x=>x[2]<E&&x[3]>S),pend:pend.filter(x=>x[2]<E&&x[3]>S),allWorks:works,allHeld:held,allOurs:ours};
 }
 // The home organisation's own time on a field across the season: approved permits (issued,
 // held by it) and requests still in progress, grouped by weekday, hours, status and request.
@@ -539,7 +544,7 @@ const slotBox=()=>{const a=Math.max(0,(state.s-D0)/(D1-D0)*100),b=Math.min(100,(
 // holds it. A bar carries data-tf, an id into TIPS, called with the segment under the cursor.
 const TIPS=new Map();let tipN=0;
 const tipId=fn=>{TIPS.set(++tipN,fn);if(TIPS.size>4000)TIPS.delete(TIPS.keys().next().value);return tipN};
-const SNAME={f:'Free',h:'Booked',o:'',p:'',d:'Dark: not lit',x:'Closed',n:'No data'};
+const SNAME={f:'Free',h:'Booked',q:'Pending request',o:'',p:'',d:'Dark: not lit',x:'Closed',n:'No data'};
 function runAt(segs,i){let a=i,b=i;while(a>0&&segs[a-1]===segs[i])a--;while(b<NSEG-1&&segs[b+1]===segs[i])b++;return [D0+a*SEG,D0+(b+1)*SEG]}
 function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
   return `${head?`<div class="tph">${esc(head)}</div>`:''}<div class="tpl"><i class="sw" style="background:${P[s]}"></i><b>${SNAME[s]||''}</b><span class="tpt">${tm(a)}–${tm(b)}</span></div>${who?`<div class="tpw">${esc(who)}</div>`:''}`}
@@ -547,13 +552,14 @@ function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
 function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
   if(s==='h'||s==='o'){const o=s==='o'&&x.allOurs.find(o=>o[2]<=t&&o[3]>t);if(o)return `${ORG} request #${o[5]} · ${D.statuses[o[4]]}`;
     const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)} · ${tm(h[2])}–${tm(h[3])}`:''}
+  if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
   if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
   if(s==='d')return `No lights after ${tm(x.dk)}`;return ''}
 function bar(segs,fn){return `<div class="day" style="background:${barBG(segs)}" data-tf="${tipId(fn)}"></div>`}
 function runsText(segs,holderAt){
   const parts=[];let i=0;
   while(i<NSEG){let j=i;while(j<NSEG&&segs[j]===segs[i])j++;const a=tm(D0+i*SEG),b=tm(D0+j*SEG),s=segs[i];
-    parts.push(`${s==='f'?'Free':s==='h'?(holderAt(i)||'Booked'):s==='o'?ORG:s==='d'?'Dark':'Closed'} ${a}–${b}`);i=j}
+    parts.push(`${s==='f'?'Free':s==='h'?(holderAt(i)||'Booked'):s==='o'?ORG:s==='q'?'Pending request':s==='d'?'Dark':'Closed'} ${a}–${b}`);i=j}
   return parts.join(' · ');
 }
 // "Free until 10 PM" and what comes next, read off a day's segments at the slot start.
@@ -570,8 +576,8 @@ function statusLine(segs,holderAt,lit,most,S0=state.s){
   const i0=Math.max(0,Math.min(NSEG-1,Math.floor((S0-D0)/SEG)));const s=segs[i0];
   let j=i0;while(j<NSEG&&segs[j]===s)j++;let i=i0;while(i>0&&segs[i-1]===s)i--;
   const end=D0+j*SEG,next=segs[j],pre=most?'most ':'';
-  const then=j>=NSEG?'':next==='d'?'Then dark: not lit':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='x'?'Then closed':`Then free`;
-  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='d'?`Dark at ${tm(S0)}: not lit`:`Closed at ${tm(S0)}`;
+  const then=j>=NSEG?'':next==='d'?'Then dark: not lit':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
+  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)}: not lit`:`Closed at ${tm(S0)}`;
   return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">on ${pre}${DAYL[state.day]}s</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
 }
 function holderFn(w){ // most common holder in a segment, across the given days
@@ -618,7 +624,7 @@ function rowHTML(r){
     return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}</div></div>
     <div class="fr">${r.fg.map(g=>mineLine(g,r.fi,res.lo,res.hi)).join('')}</div></article>`}
   const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
-  const cells=r.w.map(x=>{const who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):x.st==='o'?ORG:x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':x.st}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const cells=r.w.map(x=>{const who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):x.st==='o'?ORG:x.st==='q'?'pending request (not issued yet)':x.st==='d'?'dark: not lit':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':x.st}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span><button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit field" aria-label="Lit field">💡</span>':''}</div><div class="note">${sub}${r.no?` · <span class="o">${ORG} on ${r.no} wk</span>`:''}</div></div>
@@ -650,7 +656,7 @@ function mineWeekHTML(){
 }
 function listHTML(){
   const [,,name]=range(),n=res.dates.length;
-  const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG}</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
+  const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG}</span>`:''}${D.pending.length?`<span class="key"><i class="sw" style="background:${COL.q}"></i>Pending request</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
   const sc=new Date(D.scrapedAt);
   let body='';
   if(state.mine&&!res.parks.length)body=`<div class="empty">No ${ORG} permits or requests match in these dates.</div>`;
@@ -664,7 +670,7 @@ function listHTML(){
     ${g.rows.map(rowHTML).join('')}</section>`}}
   return `<div class="meta"><span>${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
-  <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span>`:legend}<span class="note">Unlit fields go dark at dusk. Free means no issued permit; others' pending requests are not shown yet.</span></div>
+  <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (not lit)</span>`:legend}<span class="note">Unlit fields go dark at dusk. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
   ${res.parks.length>shown?`<div style="margin-top:12px;text-align:center"><button class="btn" id="more">Show ${Math.min(20,res.parks.length-shown)} more parks of ${res.parks.length-shown}</button></div>`:''}`;
 }
@@ -684,6 +690,7 @@ function detailHTML(){
     let tx='';
     if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b> ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
     else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
+    else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request</b> <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
     else if(x.st==='d')tx=`Dark from ${tm(x.dk)}: not lit`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
@@ -712,7 +719,7 @@ function select(fi){
 }
 // ---- map: the city at one date and time, after soccerfields.fyi ------------
 let map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
-const MCOL={f:'#34d399',h:'#f43f5e',o:'#7c82b8',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
+const MCOL={f:'#34d399',h:'#f43f5e',q:'#9aa1ae',o:'#7c82b8',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
 const MBAR={...MCOL,p:'#f59e0b',d:'#232a4d',x:'#3a4150'};
 const HCOL=['#f5b83d','#f2994a','#c084fc','#f472b6','#e5484d','#a3a3a3'];
 const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -740,11 +747,12 @@ function statusHTML(fi){
   const i=segIdx(mt.t),s=x.segs[i];let j=i;while(j<NSEG&&x.segs[j]===s)j++;
   const end=D0+j*SEG,nx=x.segs[j],at=tm(mt.t).toLowerCase(),t1=mt.t+1;
   const nh=j<NSEG&&nx==='h'?heldAt(x,end+1):null;
-  const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='x'?', then closed':'';
+  const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
   let a,b;
   if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
   else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
   else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
+  else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request at ${at}`;b=`Not issued yet${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
   else if(s==='d'){a=`Dark at ${at}`;b=`Not lit: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
     b=(w?`${esc(D.orgs[w[4]])} <span class="note">· Closed for works</span><br>`:'')+(k>0?`Free from ${tm(D0+k*SEG).toLowerCase()}`:'No free time later this day')}
@@ -825,7 +833,7 @@ function areaCardHTML(){
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
   <div class="hb">${T.map(([,v],i)=>`<i style="width:${v.m/A.tot*100}%;background:${A.cols[i]}"></i>`).join('')}${rest>0?`<i style="width:${rest/A.tot*100}%;background:#334155"></i>`:''}</div>
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
-  ${A.works||HAS?`<p class="note" style="margin:6px 0 0">Not counted in hours permitted: ${[A.works?`${hr(A.works)} closed for works`:'',HAS?`${ORG}'s pending requests`:''].filter(Boolean).join(' and ')}.</p>`:''}
+  ${A.works||HAS||D.pending.length?`<p class="note" style="margin:6px 0 0">Not counted in hours permitted: ${[A.works?`${hr(A.works)} closed for works`:'',HAS?`${ORG}'s pending requests`:'',D.pending.length?'other groups\' pending requests':''].filter(Boolean).join(' and ')}.</p>`:''}
   <div class="eyebrow" style="margin-top:14px">Largest permit holders</div>
   ${shown.map(([o,v],i)=>`<button class="hl hlb${mhold===o?' on':''}" data-ho="${o}" aria-pressed="${mhold===o}"><span>${o<0?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])}</span><span class="note">${hr(v.m)}</span><i style="background:${A.cols[i]};width:${v.m/top*100}%"></i></button>`).join('')}
   <div class="row" style="margin-top:8px">${A.list.length>8?`<button class="lnk f" id="hmore">${mmore?'Show fewer':`Show more of ${A.list.length} holders`}</button>`:''}${mhold!==null?`<button class="lnk" id="hclear">Show every holder ✕</button>`:''}</div>`;
@@ -843,7 +851,7 @@ function mapCardHTML(){
   ${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
-  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
+  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
 // What the camera is looking at, as the Detailed panel's title.
 let mboro='';
 const boroBtns=()=>`<button data-mb="" aria-pressed="${!mboro}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
@@ -858,7 +866,7 @@ function flyBoro(k){mboro=k;$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
 const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro)return D.parks[f.p].boro===mboro;
   const q=map.project([ll[1],ll[0]]),c=map.getCanvas();return q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight};
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
-  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s!=='n')n.x++});
+  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
 }
@@ -916,7 +924,7 @@ const pcCol=r=>{if(!r)return '#3a4660';if(r.pc>=.999)return COL.f;if(r.pc>=.5)re
 function pointsFC(){return {type:'FeatureCollection',features:D.fields.map((f,i)=>({f,i})).filter(x=>x.f.ll||D.parks[x.f.p].ll).map(({f,i})=>({type:'Feature',properties:{f:i,o:G.outlined.has(i)?1:0},geometry:{type:'Point',coordinates:[(f.ll||D.parks[f.p].ll)[1],(f.ll||D.parks[f.p].ll)[0]]}}))}}
 function paintMap(){
   if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
-  D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s!=='n')n.x++});
+  D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
   for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),off=only&&!only.has(ft.properties.f);ft.properties.c=off?'#1c2231':MCOL[s];ft.properties.k=!off&&(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
@@ -973,7 +981,7 @@ async function openMap(){
       const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,1]});
       map.addLayer({id:'far',type:'circle',source:'points',maxzoom:13.5,paint:pt(3.5)});
       map.addLayer({id:'points',type:'circle',source:'points',minzoom:13.5,filter:['==',['get','o'],0],paint:pt(3)});
-      const lab={f:'No permit',h:'Permitted',o:ORG,d:'Dark: not lit',x:'Closed',n:'No data'};
+      const lab={f:'No permit',h:'Permitted',q:'Pending request',o:ORG,d:'Dark: not lit',x:'Closed',n:'No data'};
       for(const id of ['fields','points','far']){
         map.on('click',id,e=>{const fi=e.features[0].properties.f;select(fi);flyTo(fi)});
         map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
@@ -982,7 +990,7 @@ async function openMap(){
           pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
           const st=stAt(fi),x=dayAt(fi,mt.d),h=x&&(st==='h'||st==='o'||st==='x')?heldAt(x,mt.t):null;
           const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
-          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fho'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
+          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhoq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
       map.on('dragstart',()=>{if(mboro){mboro='';$('#mboro').innerHTML=boroBtns()}});
@@ -1076,12 +1084,15 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   CFG={...CFG,...c};ORG=CFG.org||'';FI=CFG.logo?`<img class="fi" src="${esc(CFG.logo)}" alt="">`:'';
   document.title=CFG.title;$('h1').textContent=CFG.title;SNAME.o=ORG;SNAME.p=ORG+' pending';
   return getJSON('planner.json','Loading field data')}).then(d=>{
-  D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];
+  D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
   // No home organisation configured: its permits are just permits, and its requests are not shown.
   if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
   HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;
   const sc=new Date(D.scrapedAt);
-  $('#fresh').textContent=`NYC Parks permits as of ${fmt(sc)} ${sc.getFullYear()} · ${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`;
+  // When the data was last rebuilt, on top of both pages. Amber past a day and a half: the morning sweep has stopped sending.
+  const up=new Date(D.generatedAt||D.scrapedAt),age=(Date.now()-up)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
+  const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
+  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="Permits downloaded from NYC Parks ${esc(fmt(sc))} at ${clk(sc)}"><i></i>Updated ${esc(fmt(up))} at ${clk(up)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
   $('#load').hidden=true;setView(location.hash==='#map'?'map':'find');
 }).catch(err=>{$('#load').textContent='Could not load the field data: '+err.message});
 }
