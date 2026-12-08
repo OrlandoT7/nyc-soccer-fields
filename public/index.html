@@ -773,7 +773,7 @@ function freshBanner(){
   const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
   const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
   const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
-  const tip=`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}`:'');
+  const tip=`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
   $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;

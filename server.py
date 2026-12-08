@@ -208,6 +208,8 @@ def status():
     last = ps.get("last") or {}
     out["pending"] = {"lastOk": ps.get("lastOk"), "lastRun": {k: last.get(k) for k in (
         "started", "finished", "ok", "fields", "weeks", "requests", "failures", "failureKinds", "slots", "error") if k in last}}
+    if pending.PROGRESS:
+        out["pending"]["running"] = dict(pending.PROGRESS)
     return out
 
 

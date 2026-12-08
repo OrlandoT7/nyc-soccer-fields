@@ -138,6 +138,28 @@ def targets(data_dir):
     return systems, weeks
 
 
+PROGRESS = {}   # the run in progress, for /status: requests so far, of total; weeks saved
+
+
+def _read_slots(data_dir):
+    try:
+        with open(os.path.join(data_dir, "pending.json")) as f:
+            return [x for x in json.load(f).get("slots", []) if isinstance(x, list) and len(x) == 4]
+    except (OSError, ValueError):
+        return []
+
+
+def _write(data_dir, slots, partial=None):
+    """pending.json, atomically. `partial`: the last date this run has re-read so far."""
+    doc = {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "slots": slots}
+    if partial:
+        doc["partialThrough"] = partial
+    fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(doc, f, separators=(",", ":"))
+    os.replace(tmp, os.path.join(data_dir, "pending.json"))
+
+
 def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
     """One run. Returns its status dict; writes pending.json only for a whole, unrefused run."""
     if not LOCK.acquire(blocking=False):
@@ -155,45 +177,67 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         if not systems:
             st["error"] = "planner.json has no field map ids (sys) yet"
             return st
-        slots, refused, last_bad, retry, kinds = [], 0, "", [], {}
-        # A slow or dropped answer is retried once at the end; a refusal three times running stops
-        # the run. Unread field-weeks would show as free, so the retry matters.
-        for attempt, todo in ((1, [(sysid, w) for w in weeks for sysid in systems]), (2, None)):
-            if attempt == 2:
-                todo, retry = retry, []
-                if todo:
-                    time.sleep(10)
-            for sysid, w in todo:
-                status, body = fetch(sysid, w)
-                st["requests"] += 1
-                verdict = classify(status, body)
-                if verdict == "ok":
-                    refused = 0
-                    slots += blocks(sysid, unissued(json.loads(body), skip))
+        slots, retry, kinds = [], [], {}
+        S = {"refused": 0, "last_bad": ""}
+        old = _read_slots(data_dir) if save else []
+        PROGRESS.clear()
+        PROGRESS.update(started=st["started"], total=len(systems) * len(weeks), requests=0,
+                        weeksDone=0, weeks=len(weeks))
+
+        def one(sysid, w, attempt):
+            """Read one field-week. Returns an error string when the run must stop."""
+            status, body = fetch(sysid, w)
+            st["requests"] += 1
+            PROGRESS["requests"] = st["requests"]
+            verdict = classify(status, body)
+            if verdict == "ok":
+                S["refused"] = 0
+                slots.extend(blocks(sysid, unissued(json.loads(body), skip)))
+            else:
+                key = f"{verdict} {status}"
+                kinds[key] = kinds.get(key, 0) + 1
+                S["last_bad"] = f"{verdict} (HTTP {status}) on {sysid} {w}"
+                S["refused"] = S["refused"] + 1 if verdict == "refused" and status != 0 else 0
+                if attempt == 1:
+                    retry.append((sysid, w))
                 else:
-                    key = f"{verdict} {status}"
-                    kinds[key] = kinds.get(key, 0) + 1
-                    last_bad = f"{verdict} (HTTP {status}) on {sysid} {w}"
-                    refused = refused + 1 if verdict == "refused" and status != 0 else 0
-                    if attempt == 1:
-                        retry.append((sysid, w))
-                    else:
-                        st["failures"] += 1
-                    if refused >= 3 or len(retry) + st["failures"] > max(20, len(systems) * len(weeks) // 20):
-                        st.update(error=f"stopped after {st['requests']} requests: {last_bad}", failureKinds=kinds)
-                        log(f"pending: {st['error']} {kinds}")
-                        return st
-                time.sleep(delay)
+                    st["failures"] += 1
+                if S["refused"] >= 3 or len(retry) + st["failures"] > max(20, len(systems) * len(weeks) // 20):
+                    return f"stopped after {st['requests']} requests: {S['last_bad']}"
+            time.sleep(delay)
+            return None
+
+        # Nearest week first, saved as each week finishes: the page fills in week by week instead of
+        # waiting two hours, and weeks not yet re-read keep the last run's slots. A dropped answer is
+        # retried once at the end; a refusal three times running stops the run.
+        for wi, w in enumerate(weeks):
+            for sysid in systems:
+                err = one(sysid, w, 1)
+                if err:
+                    st.update(error=err, failureKinds=kinds)
+                    log(f"pending: {err} {kinds}")
+                    return st
+            PROGRESS["weeksDone"] = wi + 1
+            if save:
+                through = (w + timedelta(days=6)).isoformat()
+                keep = [x for x in old if x[1] > through]
+                _write(data_dir, sorted(slots + keep), partial=through)
+        todo, retry = retry, []
+        if todo:
+            time.sleep(10)
+        for sysid, w in todo:
+            err = one(sysid, w, 2)
+            if err:
+                st.update(error=err, failureKinds=kinds)
+                log(f"pending: {err} {kinds}")
+                return st
+        last_bad = S["last_bad"]
         st["failureKinds"] = kinds
         st.update(ok=True, slots=len(slots), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"))
         if last_bad:
             st["lastFailure"] = last_bad
         if save:
-            doc = {"generatedAt": st["finished"], "slots": sorted(slots)}
-            fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
-            with os.fdopen(fd, "w") as f:
-                json.dump(doc, f, separators=(",", ":"))
-            os.replace(tmp, os.path.join(data_dir, "pending.json"))
+            _write(data_dir, sorted(slots))
         else:
             st["sample"] = sorted(slots)[:10]
         log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "
@@ -204,6 +248,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         st.update(ok=False, error=f"{type(e).__name__}: {e}")
         return st
     finally:
+        PROGRESS.clear()
         LOCK.release()
 
 
