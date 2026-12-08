@@ -214,6 +214,12 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 #mt{appearance:none;-webkit-appearance:none;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--free) var(--p,0%),#26304a var(--p,0%));accent-color:auto}
 #mt::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent);cursor:pointer}
 #mt::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent)}
+.msearch{position:absolute;z-index:3;top:58px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 16px))}
+.msearch input{width:100%;box-sizing:border-box;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px);color:inherit;font:inherit;font-size:14px}
+.mqr{margin-top:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px #0006}
+.mqr button{display:block;width:100%;text-align:left;padding:8px 14px;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+.mqr button:hover,.mqr button.on{background:var(--panel2)}.mqr .note{display:block;font-size:12px}
+.sibs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.sibs .chip{padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer}.sibs .chip[aria-pressed="true"]{background:var(--panel2);border-color:var(--acc,#34d399)}
 .mb{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px)}
 .mb button{padding:6px 12px;font-size:12.5px}
 .mapv .maplibregl-ctrl-group button.dim{font:600 11px Geist,system-ui,sans-serif;color:#0b1120;width:29px}
@@ -329,7 +335,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 </header>
 <div class="load" id="load">Loading field data…</div>
 <main class="find" id="pastv" hidden></main><main class="find" id="find" hidden><section class="hero" id="ctl"></section><section id="list"></section></main>
-<div class="mapv" id="mapv" hidden><div id="mapbox"></div><aside class="ov" id="mpan"></aside><aside class="ov" id="mkey" hidden></aside><div class="tg mb" id="mboro"></div><div class="tg mm" id="mmode"></div><aside class="ov" id="mcard" hidden></aside></div>
+<div class="mapv" id="mapv" hidden><div id="mapbox"></div><aside class="ov" id="mpan"></aside><aside class="ov" id="mkey" hidden></aside><div class="tg mb" id="mboro"></div><div class="msearch" id="msearch"><input id="mq" type="search" placeholder="Find a park" autocomplete="off" aria-label="Find a park on the map"><div id="mqr" class="mqr" hidden></div></div><div class="tg mm" id="mmode"></div><aside class="ov" id="mcard" hidden></aside></div>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -924,7 +930,10 @@ function weekHTML(fi){
     const title=x?runsText(x.segs,q=>{const h=heldAt(x,D0+q*SEG+1);return h?D.orgs[h[4]]:''}):'No data';
     rows+=`<button class="wrow${on?' on':''}" data-md="${d}"${x?'':' disabled'}><span>${DAYS[dateOf(d).getDay()]}</span><span class="wbar" style="background:${x?barBG(msegs(x),MBAR):'var(--x1)'}"${x?` data-tf="${tipId(i2=>segTip(x.segs,i2,whoAt(x,i2),`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}`,MBAR))}"`:''}>${on?`<i class="tick" style="left:${pos(mt.t)}%"></i>`:''}</span></button>`;
   }
-  return `<div class="eyebrow" style="margin-top:14px">This week</div><div class="wk7">${rows}</div>
+  // The week shown, with its days; past days have gone from Parks' data, so it starts at the first held day.
+  const lo=Math.max(mon,0),hi=Math.min(mon+6,last());
+  return `<div class="wnav cardwk" style="margin-top:14px"><button class="lnk" data-mw="-7" aria-label="Previous week"${mon<=0?' disabled':''}>‹</button>
+    <span>${fmt(dateOf(lo))} – ${fmt(dateOf(hi))}</span><button class="lnk" data-mw="7" aria-label="Next week"${mon+7>last()?' disabled':''}>›</button></div><div class="wk7">${rows}</div>
   <div class="ticks" style="margin-left:calc(2.6em + 8px)">${[[480,'8 am'],[900,'3 pm'],[1320,'10 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div>`;
 }
 // Who holds the field: hours per holder this week, or from this date to the end of its season.
@@ -1063,11 +1072,12 @@ function addBoroLabels(){
 }
 // MTA stops near the parks: a subway icon (circle) and a bus icon (rounded square), drawn here.
 function mtaIcon(kind){const S=48,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
-  x.fillStyle=kind==='sub'?'#0039A6':'#0F61A9';x.strokeStyle='#fff';x.lineWidth=3;
+  // Train: white disc, dark train. Bus: MTA-blue square, white bus. Different shape and colour.
+  x.fillStyle=kind==='sub'?'#fff':'#0F61A9';x.strokeStyle=kind==='sub'?'#0b1630':'#fff';x.lineWidth=3;
   x.beginPath();if(kind==='sub')x.arc(S/2,S/2,S/2-2,0,Math.PI*2);else x.roundRect(2,2,S-4,S-4,10);x.fill();x.stroke();
-  x.fillStyle='#fff';
-  if(kind==='sub'){x.beginPath();x.roundRect(14,10,20,22,5);x.fill();x.fillStyle='#0039A6';x.fillRect(17,14,14,7);
-    x.beginPath();x.arc(19,27,2,0,7);x.arc(29,27,2,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2.5;x.beginPath();x.moveTo(17,32);x.lineTo(13,38);x.moveTo(31,32);x.lineTo(35,38);x.stroke()}
+  x.fillStyle=kind==='sub'?'#0b1630':'#fff';
+  if(kind==='sub'){x.beginPath();x.roundRect(14,10,20,22,5);x.fill();x.fillStyle='#fff';x.fillRect(17,14,14,7);
+    x.beginPath();x.arc(19,27,2,0,7);x.arc(29,27,2,0,7);x.fill();x.strokeStyle='#0b1630';x.lineWidth=2.5;x.beginPath();x.moveTo(17,32);x.lineTo(13,38);x.moveTo(31,32);x.lineTo(35,38);x.stroke()}
   else{x.beginPath();x.roundRect(11,10,26,24,4);x.fill();x.fillStyle='#0F61A9';x.fillRect(14,14,20,8);
     x.beginPath();x.arc(17,29,2,0,7);x.arc(31,29,2,0,7);x.fill();x.fillStyle='#fff';x.fillRect(14,34,5,4);x.fillRect(29,34,5,4)}
   return x.getImageData(0,0,S,S)}
@@ -1097,6 +1107,7 @@ function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
   return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)}${f.sys?` · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">NYC Parks map ↗</a>`:''}</div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
   <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit':'Unlit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
+  ${(()=>{const sib=D.fields.map((g,i)=>g.p===f.p?i:-1).filter(i=>i>=0);return sib.length>1?`<div class="sibs">${sib.map(i=>`<button class="chip" data-msel="${i}" aria-pressed="${i===sel}">${esc(D.fields[i].id)}</button>`).join('')}</div>`:''})()}
   ${f.sys?'':`<p class="note edge">${esc(NOMAP)}</p>`}${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
@@ -1210,6 +1221,32 @@ function flyTo(fi){
   if(mboro&&mboro!=='*'&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
   progMove=true;map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
 }
+// Map search: parks by name or neighbourhood, spaces and punctuation ignored ("dewitt" finds De Witt
+// Clinton). Picking one opens its first field's card and frames all its fields.
+const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+let mqHits=[],mqOn=0;
+function mqSearch(q){
+  const n=norm(q),r=$('#mqr');if(!n){r.hidden=true;mqHits=[];return}
+  const nf=new Map();D.fields.forEach((f,i)=>{if(!nf.has(f.p))nf.set(f.p,[]);nf.get(f.p).push(i)});
+  mqHits=D.parks.map((p,i)=>{const a=norm(p.name),at=a.indexOf(n);const hood=norm(p.nb).includes(n);
+      return nf.has(i)&&(at>=0||hood)?{i,score:at===0?0:at>0?1:2}:null}).filter(Boolean)
+    .sort((a,b)=>a.score-b.score||D.parks[a.i].name.localeCompare(D.parks[b.i].name)).slice(0,8);
+  mqOn=0;
+  r.innerHTML=mqHits.length?mqHits.map((h,k)=>{const p=D.parks[h.i],c=nf.get(h.i).length;
+    return `<button data-mqp="${h.i}" class="${k===mqOn?'on':''}">${esc(p.name)}<span class="note">${c} field${c>1?'s':''} · ${esc([p.nb,BORO[p.boro]].filter(Boolean).join(', '))}</span></button>`}).join('')
+    :'<p class="note" style="margin:0;padding:8px 14px">No park with soccer fields matches.</p>';
+  r.hidden=false;
+}
+function mqPick(pi){
+  const fs=D.fields.map((f,i)=>f.p===pi?i:-1).filter(i=>i>=0);if(!fs.length)return;
+  $('#mq').value=D.parks[pi].name;$('#mqr').hidden=true;
+  sel=fs[0];if(!mt)mapFromSearch();renderMap(false);
+  const pts=fs.map(i=>D.fields[i].ll).filter(Boolean);
+  if(mboro&&mboro!=='*'&&D.parks[pi].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
+  if(pts.length>1){progMove=true;const b=new maplibregl.LngLatBounds();pts.forEach(q=>b.extend([q[1],q[0]]));
+    map.fitBounds(b,{padding:{top:140,bottom:80,left:300,right:380},maxZoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600})}
+  else flyTo(sel);
+}
 // Never zoom out past the whole city: the floor is the zoom that just fits the five boroughs.
 function floorZoom(){if(!map)return;const c=map.cameraForBounds(NYC,{padding:10});if(c&&isFinite(c.zoom))map.setMinZoom(Math.max(8,c.zoom))}
 async function openMap(){
@@ -1262,6 +1299,10 @@ async function openMap(){
       const tall=['==',['get','k'],1];
       map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
       // Priority fields: a gold edge on the outline (the points get a gold ring).
+      // Other Parks fields (softball, baseball...) on the same ground: outline only, nothing to click,
+      // drawn over the raised soccer fields so a shared diamond shows through.
+      if(G.overlaps){map.addSource('overlaps',{type:'geojson',data:G.overlaps});
+        map.addLayer({id:'overlaps',type:'line',source:'overlaps',minzoom:14,paint:{'line-color':'#cbd5e1','line-opacity':.45,'line-width':1.2,'line-dasharray':[2,1.5]}})}
       map.addLayer({id:'priline',type:'line',source:'fields',filter:['all',['==',['get','p'],1],['!=',['get','s'],1]],paint:{'line-color':'#f5b301','line-width':1.6}});
       map.addLayer({id:'selected',type:'line',source:'fields',filter:['==',['get','s'],1],paint:{'line-color':'#ffffff','line-width':2.5}});
       const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff',['==',['get','p'],1],'#f5b301','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,['==',['get','p'],1],1.8,1]});
@@ -1331,6 +1372,8 @@ document.addEventListener('click',e=>{
   if(t.id==='navMap'){e.preventDefault();location.hash='map';return}
   if(t.dataset.map!==undefined){e.stopPropagation();sel=+t.dataset.map;mapFromSearch();location.hash='map';return}
   if(t.dataset.md!==undefined){mt.d=clampD(+t.dataset.md);renderMap(true);return}
+  if(t.dataset.mqp!==undefined){mqPick(+t.dataset.mqp);return}
+  if(t.dataset.msel!==undefined){sel=+t.dataset.msel;renderMap(false);flyTo(sel);return}
   if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
   if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
   if(t.dataset.mlit){mlit=!mlit;mhold=null;AREA=null;$('#mboro').innerHTML=boroBtns();renderCard();paintMap();return}
@@ -1369,7 +1412,12 @@ document.addEventListener('click',e=>{
   }
   else if(t.matches('article.frow'))select(+t.dataset.fi);
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('article.frow'))select(+e.target.dataset.fi)});
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='mq'&&mqHits.length){const k=e.key;
+    if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();mqOn=(mqOn+(k==='ArrowDown'?1:mqHits.length-1))%mqHits.length;
+      $('#mqr').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i===mqOn));return}
+    if(k==='Enter'){mqPick(mqHits[mqOn].i);return}}
+  if(e.target.id==='mq'&&e.key==='Escape'){$('#mqr').hidden=true;return}if(e.key==='Enter'&&e.target.matches&&e.target.matches('article.frow'))select(+e.target.dataset.fi)});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='mjd'){if(t.value){mt.d=clampD(dayIdx(parseD(t.value)));renderMap(true)}return}
@@ -1383,7 +1431,7 @@ document.addEventListener('change',e=>{
   else return;
   update();
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){state.q=e.target.value;shown=20;renderList();return}if(e.target.id==='mp')$('#mpv').textContent=`${e.target.value}% of weeks`;if(e.target.id==='mt'){stopPlay();setTime(+e.target.value)}});
+document.addEventListener('input',e=>{if(e.target.id==='mq'){mqSearch(e.target.value);return}if(e.target.id==='q'){state.q=e.target.value;shown=20;renderList();return}if(e.target.id==='mp')$('#mpv').textContent=`${e.target.value}% of weeks`;if(e.target.id==='mt'){stopPlay();setTime(+e.target.value)}});
 const viewOf=()=>location.hash==='#map'?'map':location.hash==='#past'?'past':'find';
 addEventListener('hashchange',()=>setView(viewOf()));
 fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
