@@ -13,7 +13,7 @@ A free half hour is absent. Anything in season and not `is_issued` is what this 
 runs it on a timer (PENDING_TIMES, New York time) for every field in planner.json that carries its
 Parks map id (`sys`), for every week planner.json covers, and writes pending.json beside it:
 
-    {"generatedAt": ..., "homeThrough": "YYYY-MM-DD",
+    {"generatedAt": ..., "homeThrough": "YYYY-MM-DD", "coverageThrough": "YYYY-MM-DD",
      "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute, home, requestNumber], ...]}
 
 No holder names are kept: the page shows these as "Pending request" and counts them in no group's
@@ -43,7 +43,7 @@ API = "https://www.nycgovparks.org/api/athletic-fields"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 SLOT = 1800
-MAX_WEEKS = 27
+MAX_WEEKS = 40   # through the end of the next Parks season: up to 39 weeks
 LOCK = threading.Lock()
 
 
@@ -159,7 +159,17 @@ def _read_slots(data_dir):
         return [], ""
 
 
-def _write(data_dir, slots, partial=None, home_through=""):
+def _covered(data_dir):
+    """The last date any run has read: past it, pending.json knows nothing (not "nothing pending")."""
+    try:
+        with open(os.path.join(data_dir, "pending.json")) as f:
+            doc = json.load(f)
+        return doc.get("coverageThrough") or max((x[1] for x in doc.get("slots", [])), default="")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+
+
+def _write(data_dir, slots, partial=None, home_through="", coverage=""):
     """pending.json, atomically. `partial`: the last date this run has re-read so far.
     `home_through`: the last date whose slots carry the home organisation's mark."""
     doc = {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "slots": slots}
@@ -167,6 +177,8 @@ def _write(data_dir, slots, partial=None, home_through=""):
         doc["partialThrough"] = partial
     if home_through:
         doc["homeThrough"] = home_through
+    if coverage:
+        doc["coverageThrough"] = coverage
     fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
     with os.fdopen(fd, "w") as f:
         json.dump(doc, f, separators=(",", ":"))
@@ -193,6 +205,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         slots, retry, kinds = [], [], {}
         S = {"refused": 0, "last_bad": ""}
         old, old_home = _read_slots(data_dir) if save else ([], "")
+        old_cover = _covered(data_dir) if save else ""
         PROGRESS.clear()
         PROGRESS.update(started=st["started"], total=len(systems) * len(weeks), requests=0,
                         weeksDone=0, weeks=len(weeks))
@@ -235,7 +248,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 through = (w + timedelta(days=6)).isoformat()
                 keep = [x for x in old if x[1] > through]
                 _write(data_dir, sorted(slots + keep, key=str), partial=through,
-                       home_through=max(through, old_home))
+                       home_through=max(through, old_home), coverage=max(through, old_cover))
         todo, retry = retry, []
         if todo:
             time.sleep(10)
@@ -251,7 +264,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         if last_bad:
             st["lastFailure"] = last_bad
         if save:
-            _write(data_dir, sorted(slots, key=str), home_through=(weeks[-1] + timedelta(days=6)).isoformat())
+            last = (weeks[-1] + timedelta(days=6)).isoformat()
+            _write(data_dir, sorted(slots, key=str), home_through=last, coverage=last)
         else:
             st["sample"] = sorted(slots, key=str)[:10]
         log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "

@@ -184,6 +184,7 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 .wkd button b{font-size:14px;color:var(--ink);font-weight:500}
 .wkd button[aria-pressed=true]{background:var(--free);color:#052e1f}.wkd button[aria-pressed=true] b{color:#052e1f}
 .wkd button:disabled{opacity:.3;cursor:default}
+.edge{margin:6px 0;padding:6px 8px;border-left:3px solid #d9a400;background:rgba(217,164,0,.08);border-radius:4px}
 .jd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
 .jd input{font-size:13px;min-height:32px;padding:3px 8px}
 .tmr{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
@@ -354,6 +355,18 @@ const dateOf=i=>new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
 // Parks' own availability map, opened on this field's schedule at a day and time (day index, minutes).
 // Its page reads fieldID (the field's map id), dateTime (New York time), and needs the field on
 // screen to open the card, hence lat/lng/zoom. Without a map id it falls back to the plain map.
+// Where the data stops, said out loud: an empty day past the end reads exactly like a booked one.
+const fmtY=dt=>`${fmt(dt)} ${dt.getFullYear()}`;
+const rangeNote=()=>`<span class="note">Data runs to ${fmtY(parseD(D.rangeEnd))}</span>`;
+function edgeNote(d){
+  const out=[],day=iso(dateOf(d)),doc=D.pendingDoc;
+  if(day>=D.rangeEnd)out.push(`Last day with data. Parks' permits after ${fmtY(parseD(D.rangeEnd))} aren't loaded yet.`);
+  if(!doc)out.push(`Pending requests aren't loaded, so slots held by a request Parks hasn't issued yet show as free.`);
+  else{const cov=doc.coverageThrough||doc.slots.reduce((m,x)=>x[1]>m?x[1]:m,'');
+    if(!cov||day>cov)out.push(`Pending requests not checked yet for this date: Parks' map has been read through ${cov?fmt(parseD(cov)):'no date yet'}.`);
+    else if(doc.partialThrough&&day>doc.partialThrough)out.push(`Pending requests for this date are from the previous read; today's has reached ${fmt(parseD(doc.partialThrough))} so far.`)}
+  return out.length?`<p class="note edge">${out.map(esc).join('<br>')}</p>`:''}
+const NOMAP=`Parks' map doesn't list this field under an id we can use, so its pending requests can't be shown and there's no NYC Parks map link.`;
 function parksMapURL(fi,d,min){const f=D.fields[fi],p=D.parks[f.p],ll=f.ll||p.ll;
   if(!f.sys||!ll)return 'https://www.nycgovparks.org/permits/field-and-court/map';
   const dt=dateOf(d),z=n=>String(n).padStart(2,'0'),m=Math.max(0,Math.min(1439,min|0));
@@ -641,7 +654,7 @@ function heroPill(){
   return `${dot}${every} of ${res.allCount} fields${esc(where)} are free every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
 }
 function controls(){
-  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${state.season===i}">${esc(s.name)}</button>`).join('')+`<button data-season="-1" aria-pressed="${state.season<0}">Custom dates</button>`;
+  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${state.season<0}">Custom dates</button>`;
   const times=[];for(let m=360;m<=1440;m+=30)times.push(m);
   const opt=(v,cur,lab)=>`<option value="${v}"${v==cur?' selected':''}>${lab}</option>`;
   const nbs=state.boro?[...new Set([...res.nbs,state.nb].filter(Boolean))].sort():[];
@@ -652,9 +665,9 @@ function controls(){
   <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="Search a park, field or neighbourhood" value="${esc(state.q)}" aria-label="Search parks, fields and neighbourhoods" autocomplete="off"></div>
   <div class="chips"><button class="chip" data-boro="" aria-pressed="${!state.boro}">All boroughs</button>${Object.entries(BORO).map(([k,v])=>`<button class="chip" data-boro="${k}" aria-pressed="${state.boro===k}">${v}</button>`).join('')}</div>
   ${nbs.length||state.boro==='M'?`<div class="chips nbs">${state.boro==='M'?`<button class="chip sm" id="hri" aria-pressed="${state.hideRI}">Hide Randall's Island</button>`:''}${nbs.map(n=>`<button class="chip sm" data-nb="${esc(n)}" aria-pressed="${state.nb===n}">${esc(n)}</button>`).join('')}</div>`:''}
-  ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}</div>`:`  <div class="row"><div class="tg">${[['all','All day'],['now','Now'],['pick','Pick a time']].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${state.mode===k}">${l}</button>`).join('')}</div>
+  ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}</div>`:`  <div class="row"><div class="tg">${[['all','All day'],['now','Now'],['pick','Pick a time']].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${state.mode===k}">${l}</button>`).join('')}</div>
   ${state.mode==='now'?'':`<div class="row" style="gap:8px"><div class="tg">${sea}</div><button class="chip" id="w9" aria-pressed="${state.w9}" title="Only fields free at the same time on at least 9 of the weeks shown">9+ weeks</button></div>
-  ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}
+  ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
   <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit field</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button><button class="lnk" id="reset">Reset</button></div>`;
@@ -735,10 +748,10 @@ function detailHTML(){
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
     else tx=`<span class="f">Free until ${tm(x.until)}</span>`;
-    return `<li><a class="dt" href="${esc(parksMapURL(r.fi,x.d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():x.S||1080))}" target="_blank" rel="noopener" title="Open this date on Parks' map">${fmt(dateOf(x.d))}</a>${bar(x.segs,i=>segTip(x.segs,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`))}<span class="tx">${tx}</span></li>`;
+    return `<li>${r.f.sys?`<a class="dt" href="${esc(parksMapURL(r.fi,x.d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():x.S||1080))}" target="_blank" rel="noopener" title="Open this date on Parks' map">${fmt(dateOf(x.d))}</a>`:`<span class="dt">${fmt(dateOf(x.d))}</span>`}${bar(x.segs,i=>segTip(x.segs,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`))}<span class="tx">${tx}</span></li>`;
   }).join('');
   return `<div class="dh"><b>${state.mode==='now'?(r.nf?'Free now':'Not free now'):`${r.nf} of ${r.w.length} ${DAYL[state.day]}s free`}</b><span class="note">${esc(slotLabel())} · longest run ${r.run} weeks · ${esc(r.f.dims||'')}</span></div>${costLine(r)}
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button><a class="btn sm" href="${esc(parksMapURL(r.fi,(r.w.find(x=>x.d>=todayIdx())||r.w[0]||{d:Math.max(0,todayIdx())}).d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():(r.w[0]&&r.w[0].S)||1080))}" target="_blank" rel="noopener" title="This field's schedule on Parks' map, opened on the first date shown">NYC Parks map ↗</a></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button>${r.f.sys?'':`<span class="note edge" style="flex-basis:100%">${esc(NOMAP)}</span>`}${!r.f.sys?'':`<a class="btn sm" href="${esc(parksMapURL(r.fi,(r.w.find(x=>x.d>=todayIdx())||r.w[0]||{d:Math.max(0,todayIdx())}).d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():(r.w[0]&&r.w[0].S)||1080))}" target="_blank" rel="noopener" title="This field's schedule on Parks' map, opened on the first date shown">NYC Parks map ↗</a>`}</div>
   <div class="note" id="copied" aria-live="polite"></div>
   <div class="ticks">${[[480,'8 AM'],[720,'12 PM'],[960,'4 PM'],[1200,'8 PM']].map(([m,t])=>`<span style="left:${(m-D0)/(D1-D0)*100}%">${t}</span>`).join('')}</div>
   <ul class="wk">${items}</ul>`;
@@ -978,9 +991,9 @@ function renderCard(){
 }
 function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
-  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)} · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">NYC Parks map ↗</a></div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
+  return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)}${f.sys?` · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">NYC Parks map ↗</a>`:''}</div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
   <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit field':'Not lit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
-  ${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
+  ${f.sys?'':`<p class="note edge">${esc(NOMAP)}</p>`}${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
@@ -1039,7 +1052,7 @@ function mapPanelHTML(){
   <div class="cnt" id="mcnt"></div></section>
   <section class="pcard"><div class="wnav"><button class="lnk" data-mw="-7" aria-label="Previous week">‹</button><span>Week of <b>${fmt(dateOf(mon))}</b></span><button class="lnk" data-mw="7" aria-label="Next week">›</button></div>
   <div class="wkd">${days}</div>
-  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>
+  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>${edgeNote(mt.d)}
   <div class="tmr"><span id="mtl">${tm(mt.t).toLowerCase()}</span><button class="chip" id="mnow">Now</button></div>
   <div class="sl"><button class="play" id="mplay" aria-label="Play through the day">${playT?'❚❚':'▶'}</button><div style="flex:1"><input type="range" id="mt" min="${D0}" max="${D1-SEG}" step="${SEG}" value="${mt.t}" aria-label="Time of day">
   <div class="ticks" style="margin:0">${[[480,'8 am'],[900,'3 pm'],[1365,'11 pm']].map(([m,t])=>`<span style="left:${pos(m)}%${m>1300?';transform:translateX(-100%)':''}">${t}</span>`).join('')}</div></div></div></section>`;
@@ -1051,7 +1064,7 @@ function simplePanelHTML(){
   return `<b style="font-size:15px">Pick a date and time</b>
   <p class="note" style="margin:2px 0 8px">Drag to choose a time. The arrows step back or forward a day (‹ ›) or a week (« »).</p>
   <div class="wnav">${ar(-1,'‹','Previous day')}${ar(-7,'«','Previous week')}<b style="flex:1;text-align:center">${fmt(dt)}</b>${ar(7,'»','Next week')}${ar(1,'›','Next day')}</div>
-  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>
+  <div class="jd"><label for="mjd" class="note">Jump to date</label><input type="date" id="mjd" min="${D.rangeStart}" max="${D.rangeEnd}" value="${iso(dt)}"></div>${edgeNote(mt.d)}
   <div class="tmr"><span id="mtl">${tm(mt.t).toLowerCase()}</span><button class="chip" id="mnow">Now</button></div>
   <div class="sl"><button class="play" id="mplay" aria-label="Play through the day">${playT?'❚❚':'▶'}</button><div style="flex:1"><input type="range" id="mt" min="${D0}" max="${D1-SEG}" step="${SEG}" value="${mt.t}" aria-label="Time of day">
   <div class="ticks" style="margin:0">${[[480,'8 am'],[900,'3 pm'],[1365,'11 pm']].map(([m,t])=>`<span style="left:${pos(m)}%${m>1300?';transform:translateX(-100%)':''}">${t}</span>`).join('')}</div></div></div>`;

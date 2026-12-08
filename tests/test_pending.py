@@ -46,6 +46,9 @@ class Pending(unittest.TestCase):
             rows, home = pending._read_slots(d)
             self.assertEqual(len(rows), 2)
             self.assertEqual(home, "2026-12-14")
+            self.assertEqual(pending._covered(d), "2026-12-12")   # an older file: its last slot
+            pending._write(d, [], coverage="2027-08-31")
+            self.assertEqual(pending._covered(d), "2027-08-31")
 
     def test_half_hours_merge_into_new_york_blocks(self):
         a = ts(2026, 12, 16, 19, 30, -5)          # Wed 16 Dec 7:30 PM EST
