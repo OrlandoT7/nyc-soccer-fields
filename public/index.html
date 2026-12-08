@@ -366,6 +366,11 @@ const KEY='fieldPlanner.v1';
 const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const dayIdx=dt=>Math.round((dt-base)/864e5);
 const dateOf=i=>new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
+// Lights: Parks' list, corrected by Orlando's field_lights.csv. Portable lights make a field usable
+// until 10 pm but carry no Parks lights fee; `lightsFrom` is the day installed lights take over.
+const fieldLightsOn=(f,d)=>f.lit&&(!f.portable||(!!f.lightsFrom&&d!=null&&iso(dateOf(d))>=f.lightsFrom));
+const lightsName=(f,d)=>!f.lit?'No lights':fieldLightsOn(f,d)?'Field lights':f.lightsFrom&&d==null
+  ?`Portable lights; field lights from ${new Date(f.lightsFrom+'T12:00').toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric'})}`:'Portable lights';
 // Parks' own availability map, opened on this field's schedule at a day and time (day index, minutes).
 // Its page reads fieldID (the field's map id), dateTime (New York time), and needs the field on
 // screen to open the card, hence lat/lng/zoom. Without a map id it falls back to the plain map.
@@ -497,7 +502,7 @@ function range(){
   return [parseD(state.from),parseD(state.to),`${fmt(parseD(state.from))} – ${fmt(parseD(state.to))}`];
 }
 // One field on one date: the state of each 15-minute segment of the playing day,
-// and of the searched slot. Unlit fields go dark at dusk.
+// and of the searched slot. Fields with no lights go dark at dusk.
 // The minutes a search covers on day d. All day: any free hour, weeknights from 6 PM.
 const WEEKNIGHT=1080;
 function nowMin(){const n=new Date();return Math.max(D0,Math.min(D1-SEG,Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG))}
@@ -537,7 +542,7 @@ function dayOf(fi,d){
 const LIGHT_FEE=15;
 function rateOf(f){const s=f.surf||'';return /Large|Full/.test(s)||(s==='Synthetic'&&f.full)?41:/Synthetic/.test(s)?28:/Natural/.test(s)?24:/Asphalt/.test(s)?20:null}
 function costOf(fi,d,a,b){const f=D.fields[fi],R=rateOf(f);if(R==null)return null;
-  const lit=f.lit?Math.max(0,b-Math.max(a,D.dusk[d])):0;return (b-a)/60*R+lit/60*LIGHT_FEE}
+  const lit=fieldLightsOn(f,d)?Math.max(0,b-Math.max(a,D.dusk[d])):0;return (b-a)/60*R+lit/60*LIGHT_FEE}
 const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
 const orgOn=(h,fi)=>D.orgs[h[4]]+(h[0]!==fi?` (on ${D.fields[h[0]].id})`:'');
 // The application windows, from the same NYC Parks page: fixed calendar dates every year.
@@ -686,7 +691,7 @@ const slotBox=()=>{const a=Math.max(0,(state.s-D0)/(D1-D0)*100),b=Math.min(100,(
 // holds it. A bar carries data-tf, an id into TIPS, called with the segment under the cursor.
 const TIPS=new Map();let tipN=0;
 const tipId=fn=>{TIPS.set(++tipN,fn);if(TIPS.size>4000)TIPS.delete(TIPS.keys().next().value);return tipN};
-const SNAME={f:'Free',h:'Booked',q:'Pending requests',o:'',p:'',d:'Dark (unlit)',x:'Closed',n:'No data'};
+const SNAME={f:'Free',h:'Booked',q:'Pending requests',o:'',p:'',d:'Dark (no lights)',x:'Closed',n:'No data'};
 function runAt(segs,i){let a=i,b=i;while(a>0&&segs[a-1]===segs[i])a--;while(b<NSEG-1&&segs[b+1]===segs[i])b++;return [D0+a*SEG,D0+(b+1)*SEG]}
 function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
   return `${head?`<div class="tph">${esc(head)}</div>`:''}<div class="tpl"><i class="sw" style="background:${P[s]}"></i><b>${SNAME[s]||''}</b><span class="tpt">${tm(a)}–${tm(b)}</span></div>${who?`<div class="tpw">${esc(who)}</div>`:''}`}
@@ -696,7 +701,7 @@ function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
     const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`:''}
   if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet${q[4]?' · '+klab(q[4]):''} · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
   if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
-  if(s==='d')return `Dark after ${tm(x.dk)} (unlit)`;return ''}
+  if(s==='d')return `Dark after ${tm(x.dk)} (no lights)`;return ''}
 function bar(segs,fn,w){const pc=m=>(Math.max(D0,Math.min(D1,m))-D0)/(D1-D0)*100;
   return `<div class="day${w?' tk':''}" style="background:${barBG(segs)}" data-tf="${tipId(fn)}">${w&&w[1]>w[0]?`<i class="win" style="left:${pc(w[0])}%;width:${pc(w[1])-pc(w[0])}%"></i>`:''}</div>${w?DTK:''}`}
 // Time marks under a result's bar: 8 am, noon, 4 pm, 8 pm, 11 pm.
@@ -721,8 +726,8 @@ function statusLine(segs,holderAt,lit,most,S0=state.s){
   const i0=Math.max(0,Math.min(NSEG-1,Math.floor((S0-D0)/SEG)));const s=segs[i0];
   let j=i0;while(j<NSEG&&segs[j]===s)j++;let i=i0;while(i>0&&segs[i-1]===s)i--;
   const end=D0+j*SEG,next=segs[j],pre=most?'most ':'';
-  const then=j>=NSEG?'':next==='d'?'Then dark (unlit)':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
-  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)} (unlit)`:`Closed at ${tm(S0)}`;
+  const then=j>=NSEG?'':next==='d'?'Then dark (no lights)':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
+  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)} (no lights)`:`Closed at ${tm(S0)}`;
   return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">on ${pre}${DAYL[state.day]}s</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
 }
 function holderFn(w){ // most common holder in a segment, across the given days
@@ -762,19 +767,19 @@ function controls(){
   ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
-  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit</button><button class="lnk" id="reset">Reset</button></div>`;
+  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}" title="Field lights or portable lights">💡 Lights</button><button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
   if(state.mine){const sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':''].filter(Boolean).map(esc).join(' · ');
-    return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit" aria-label="Lit">💡</span>':''}</div><div class="note">${sub}</div></div>
+    return `<article class="frow" data-fi="${r.fi}"><div class="fl"><div class="fn2">${FI}<span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}</div></div>
     <div class="fr">${r.fg.map(g=>mineLine(g,r.fi,res.lo,res.hi)).join('')}</div></article>`}
   const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
   // The home organisation's week is approved only where Parks issued it the permit; else pending.
   const own=x=>x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
-  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (unlit)':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':k}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
-  const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${r.f.lit?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
+  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':k}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
-  <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?'<span title="Lit" aria-label="Lit">💡</span>':''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span style="color:#f59e0b">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
+  <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span style="color:#f59e0b">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
   <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
   ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}
   ${D.pendingDoc&&n?(m=>m.size?`<p class="pqline sm"><i></i><b>${reqs(m.size)}</b> <span class="note">in the ${state.mode==='now'?'time':'days and hours'} shown · ${[...m].slice(0,4).map(([k,v])=>esc(v||(typeof k==='number'||/^\d+$/.test(k)?'#'+k:'name not published'))).join(', ')}${m.size>4?'…':''}</span></p>`:'')(new Map(r.w.flatMap(x=>(x.pend||[]).map(q=>[q[5]||`${q[1]}:${q[2]}`,q[6]||''])))):''}</div>
@@ -804,7 +809,7 @@ function mineWeekHTML(){
 }
 function listHTML(){
   const [,,name]=range(),n=res.dates.length;
-  const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span>`:''}${D.pending.length?`<span class="key"><i class="sw" style="background:${COL.q}"></i>Pending requests</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (unlit)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
+  const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span>`:''}${D.pending.length?`<span class="key"><i class="sw" style="background:${COL.q}"></i>Pending requests</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
   const sc=new Date(D.scrapedAt);
   let body='';
   if(state.mine&&!res.parks.length)body=`<div class="empty">No ${ORG} permits or requests match in these dates.</div>`;
@@ -819,7 +824,7 @@ function listHTML(){
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
   return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
-  <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (unlit)</span>`:legend}<span class="note">Unlit fields go dark at dusk. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
+  <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
   ${res.parks.length>shown?`<div style="margin-top:12px;text-align:center"><button class="btn" id="more">Show ${Math.min(20,res.parks.length-shown)} more parks of ${res.parks.length-shown}</button></div>`:''}`;
 }
@@ -829,7 +834,7 @@ function costLine(r){
   if(state.mode!=='pick'||!rateOf(r.f))return '';
   const fr=r.w.filter(x=>x.st==='f');if(!fr.length)return '';
   const tot=fr.reduce((t,x)=>t+costOf(r.fi,x.d,state.s,state.e),0),hrs=(state.e-state.s)/60;
-  const lights=r.f.lit?fr.reduce((t,x)=>t+Math.max(0,state.e-Math.max(state.s,D.dusk[x.d])),0)/60:0;
+  const lights=fr.reduce((t,x)=>t+(fieldLightsOn(r.f,x.d)?Math.max(0,state.e-Math.max(state.s,D.dusk[x.d])):0),0)/60;
   return `<div class="note" style="margin-top:4px">Estimated permit cost for the ${fr.length} free date${fr.length===1?'':'s'}: <b style="color:var(--ink)">${usd(tot)}</b> · ${fr.length} × ${hrs} hr at $${rateOf(r.f)}/hr${lights?` + ${lights.toFixed(1)} lit hr at $${LIGHT_FEE}`:''} (adult rates)</div>`;
 }
 function detailHTML(){
@@ -840,7 +845,7 @@ function detailHTML(){
     if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
     else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
     else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request${q[5]?` #${q[5]}`:''}</b>${q[6]?` · ${esc(q[6])}`:''}${ktag(q[4])} <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
-    else if(x.st==='d')tx=`Dark from ${tm(x.dk)} (unlit)`;
+    else if(x.st==='d')tx=`Dark from ${tm(x.dk)} (no lights)`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
     else tx=`<span class="f">Free until ${tm(x.until)}</span>`;
@@ -921,14 +926,14 @@ function statusHTML(fi){
   const i=segIdx(mt.t),s=mseg(x,i);let j=i;while(j<NSEG&&mseg(x,j)===s)j++;
   const end=D0+j*SEG,nx=j<NSEG?mseg(x,j):'',at=tm(mt.t).toLowerCase(),t1=mt.t+1;
   const nh=j<NSEG&&nx==='h'?heldAt(x,end+1):null;
-  const then=j>=NSEG?'':nx==='d'?', then dark (unlit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='p'?`, then ${ORG} pending`:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
+  const then=j>=NSEG?'':nx==='d'?', then dark (no lights)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='p'?`, then ${ORG} pending`:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
   let a,b;
   if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
   else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))}${ktag(hkind(h))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
   else if(s==='p'){const o=oursAt(x,t1);a=`${ORG} pending at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()} · not issued yet`:'Not issued yet'}
   else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
   else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request${q&&q[5]?` #${q[5]}`:''} at ${at}`;b=`${q&&q[6]?`${esc(q[6])} · `:''}Not issued yet${q?ktag(q[4]):''}${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
-  else if(s==='d'){a=`Dark at ${at}`;b=`Unlit: dark from ${tm(x.dk).toLowerCase()}`}
+  else if(s==='d'){a=`Dark at ${at}`;b=`No lights: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
     b=(w?`${esc(D.orgs[w[4]])} <span class="note">· Closed for works</span><br>`:'')+(k>0?`Free from ${tm(D0+k*SEG).toLowerCase()}`:'No free time later this day')}
   return `<div class="stat"><div class="sa"><i class="dot" style="background:${MCOL[s]}"></i><span class="${s}">${a}</span></div><div>${b}</div></div>`;
@@ -1139,12 +1144,12 @@ function renderCard(){
 function mapCardHTML(){
   const f=D.fields[sel],p=D.parks[f.p];
   return `<div class="mh" style="align-items:flex-start"><div><div class="eyebrow">${esc(p.name)}${f.sys?` · <a class="f" href="${esc(parksMapURL(sel,mt?mt.d:Math.max(0,todayIdx()),mt?mt.t:1080))}" target="_blank" rel="noopener" title="This field on Parks' live map, at the day and time you are looking at">NYC Parks map ↗</a>`:''}</div><h2 class="fn">${esc(f.id)}</h2></div><button class="lnk" id="mclose" aria-label="Close">✕</button></div>
-  <div class="note">${[f.surf||'Surface unknown',f.dims,f.lit?'Lit':'Unlit',f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
+  <div class="note">${[f.surf||'Surface unknown',f.dims,lightsName(f),f.full?'Full-size':'',f.youth?'Youth only':'',BORO[p.boro]].filter(Boolean).map(esc).join(' · ')}</div>
   ${(()=>{const sib=D.fields.map((g,i)=>g.p===f.p?i:-1).filter(i=>i>=0);return sib.length>1?`<div class="sibs">${sib.map(i=>`<button class="chip" data-msel="${i}" aria-pressed="${i===sel}">${esc(D.fields[i].id)}</button>`).join('')}</div>`:''})()}
   ${f.sys?'':`<p class="note edge">${esc(NOMAP)}</p>`}${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
-  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG+' approved')+sw(MCOL.p,ORG+' pending'):''}${D.pending.length?sw(MCOL.q,'Pending requests'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark (unlit)')}</div>`};
+  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG+' approved')+sw(MCOL.p,ORG+' pending'):''}${D.pending.length?sw(MCOL.q,'Pending requests'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark (no lights)')}</div>`};
 // What the camera is looking at, as the Detailed panel's title.
 // The map's area: a borough letter, '*' for every NYC field, or '' for only the
 // fields on screen (after a drag or zoom). Counts and titles follow it.
@@ -1152,7 +1157,7 @@ let mboro='';
 // The map's field filters: priority fields, lit fields, or both. `mw` names them in headings.
 const mOk=f=>(!mpri||f.pri)&&(!mlit||f.lit);
 const mw=()=>(mpri?'priority ':'')+(mlit?'lit ':'');
-const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}${PRI?`<button data-mpri="1" aria-pressed="${mpri}">★ Priority</button>`:''}<button data-mlit="1" aria-pressed="${mlit}">💡 Lit</button>`;
+const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}${PRI?`<button data-mpri="1" aria-pressed="${mpri}">★ Priority</button>`:''}<button data-mlit="1" aria-pressed="${mlit}" title="Field lights or portable lights">💡 Lights</button>`;
 function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
   progMove=true;
   if(!k){map.fitBounds(NYC,{padding:40,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});return}
@@ -1364,7 +1369,7 @@ async function openMap(){
       addHoodLabels();
       addParkLabels();
       addTransit();
-      const lab={f:'No permit',h:'Permitted',q:'Pending requests',o:ORG+' approved',p:ORG+' pending',d:'Dark (unlit)',x:'Closed',n:'No data'};
+      const lab={f:'No permit',h:'Permitted',q:'Pending requests',o:ORG+' approved',p:ORG+' pending',d:'Dark (no lights)',x:'Closed',n:'No data'};
       for(const id of ['fields','points','far']){
         map.on('click',id,e=>{const fi=e.features[0].properties.f;select(fi);flyTo(fi)});
         map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
@@ -1373,7 +1378,7 @@ async function openMap(){
           pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
           const st=stAt(fi),x=dayAt(fi,mt.d),h=x&&(st==='h'||st==='o'||st==='x')?heldAt(x,mt.t):null;
           const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}${hkind(h)?' · '+esc(klab(hkind(h))):''}`:'';
-          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhopq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
+          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · '+esc(lightsName(f).split(';')[0].toLowerCase()):''}</div><div class="hvs" style="color:${'fhopq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}if(mcolor==='who')paintMap()});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
