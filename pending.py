@@ -185,6 +185,22 @@ def _write(data_dir, slots, partial=None, home_through="", coverage=""):
     os.replace(tmp, os.path.join(data_dir, "pending.json"))
 
 
+RESUME_HOURS = 14   # an unfinished read younger than this is carried on, not started over
+
+
+def _unfinished(data_dir):
+    """The last date an unfinished read saved, if it saved within RESUME_HOURS; else ""."""
+    try:
+        with open(os.path.join(data_dir, "pending.json")) as f:
+            doc = json.load(f)
+        through, gen = doc.get("partialThrough") or "", doc.get("generatedAt") or ""
+        if through and gen and (datetime.now(timezone.utc) - datetime.fromisoformat(gen)).total_seconds() < RESUME_HOURS * 3600:
+            return through
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return ""
+
+
 def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
     """One run. Returns its status dict; writes pending.json only for a whole, unrefused run."""
     if not LOCK.acquire(blocking=False):
@@ -206,9 +222,21 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         S = {"refused": 0, "last_bad": ""}
         old, old_home = _read_slots(data_dir) if save else ([], "")
         old_cover = _covered(data_dir) if save else ""
+        # A deploy or restart mid-read carries on from the week after the last one saved: the
+        # weeks before it were read by this same read, so they are kept as they are.
+        done_weeks = 0
+        resume = _unfinished(data_dir) if save and not (limit or weeks_limit) else ""
+        if resume and any(w.isoformat() > resume for w in weeks):
+            done_weeks = sum(1 for w in weeks if w.isoformat() <= resume)
+            weeks = [w for w in weeks if w.isoformat() > resume]
+            slots.extend(x for x in old if x[1] <= resume)
+            st["resumedAfter"] = resume
+            log(f"pending: resuming after {resume}, {len(weeks)} weeks to go")
         PROGRESS.clear()
         PROGRESS.update(started=st["started"], total=len(systems) * len(weeks), requests=0,
-                        weeksDone=0, weeks=len(weeks))
+                        weeksDone=done_weeks, weeks=done_weeks + len(weeks))
+        if resume and done_weeks:
+            PROGRESS["resumedAfter"] = resume
 
         def one(sysid, w, attempt):
             """Read one field-week. Returns an error string when the run must stop."""
@@ -243,7 +271,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                     st.update(error=err, failureKinds=kinds)
                     log(f"pending: {err} {kinds}")
                     return st
-            PROGRESS["weeksDone"] = wi + 1
+            PROGRESS["weeksDone"] = done_weeks + wi + 1
             if save:
                 through = (w + timedelta(days=6)).isoformat()
                 keep = [x for x in old if x[1] > through]

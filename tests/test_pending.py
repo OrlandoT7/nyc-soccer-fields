@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import unittest
 from datetime import datetime, timezone
 
@@ -54,6 +55,33 @@ class Pending(unittest.TestCase):
         a = ts(2026, 12, 16, 19, 30, -5)          # Wed 16 Dec 7:30 PM EST
         got = pending.blocks("M038-SOCCER-1", [(a, 985107), (a + 1800, 985107), (a + 3600, 985107)])
         self.assertEqual(got, [["M038-SOCCER-1", "2026-12-16", 1170, 1260, 0, 985107]])
+
+    def test_restart_mid_read_resumes_after_the_last_saved_week(self):
+        import tempfile
+        from datetime import date
+        weeks = [date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22)]
+        asked = []
+        saved = (pending.targets, pending.fetch)
+        pending.targets = lambda d: (["S"], list(weeks))
+        pending.fetch = lambda sysid, w, timeout=30: (asked.append(w) or 200, '{"availability":{}}')
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                kept = ["S", "2026-12-12", 780, 840, 1, 7]
+                pending._write(d, [kept, ["S", "2027-01-02", 600, 660, 0, 8]], partial="2026-12-14",
+                               home_through="2026-12-14", coverage="2026-12-14")
+                st = pending.collect(d, delay=0, log=lambda *a: None)
+                self.assertTrue(st["ok"])
+                self.assertEqual(st["resumedAfter"], "2026-12-14")
+                self.assertEqual(asked, weeks[1:])                      # week one is not read again
+                with open(d + "/pending.json") as f:
+                    doc = json.load(f)
+                self.assertIn(kept, doc["slots"])                       # and its slots are kept
+                self.assertNotIn("partialThrough", doc)                 # the read is now whole
+                asked.clear()
+                pending.collect(d, delay=0, log=lambda *a: None)        # a finished read starts over
+                self.assertEqual(asked, weeks)
+        finally:
+            pending.targets, pending.fetch = saved
 
     def test_refusals_never_read_as_nothing_pending(self):
         self.assertEqual(pending.classify(403, ""), "refused")
