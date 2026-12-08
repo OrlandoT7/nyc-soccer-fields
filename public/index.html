@@ -1177,7 +1177,7 @@ function nearestField(){const c=map.getCenter();let best=-1,bd=1e9;
   return bd<=2.25?best:-1}
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,q:0,x:0};
   D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o')n.t++;else if(s==='p'||s==='q')n.q++;else if(s!=='n')n.x++});
-  el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div title="Held by an issued permit"><b class="h">${n.t}</b><small>Taken</small></div><div title="Held by a request Parks has not issued yet"><b style="color:${MCOL.q}">${n.q}</b><small>Pending requests</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
+  el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div title="Held by an issued permit"><b class="h">${n.t}</b><small>Taken</small></div><div title="Held by a request Parks has not issued yet"><b style="color:${MCOL.q}">${n.q}</b><small>Pending</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
   const lg=$('#mleg');if(lg&&mcolor==='who')lg.innerHTML=legendHTML();
 }
