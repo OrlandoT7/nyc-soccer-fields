@@ -214,6 +214,7 @@ a.dt{text-decoration:none}a.dt:hover{color:var(--ink);text-decoration:underline}
 #mt{appearance:none;-webkit-appearance:none;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--free) var(--p,0%),#26304a var(--p,0%));accent-color:auto}
 #mt::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent);cursor:pointer}
 #mt::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent)}
+.sorttg{display:inline-flex;vertical-align:middle;margin-right:8px;font-size:12px}.sorttg button{padding:2px 10px}
 .msearch{position:absolute;z-index:3;top:58px;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 16px))}
 .msearch input{width:100%;box-sizing:border-box;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px);color:inherit;font:inherit;font-size:14px}
 .mqr{margin-top:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px #0006}
@@ -483,7 +484,7 @@ function index(){
   HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,w9:false,pri:false,fk:'',lit:false,full:false,mapMode:'simple'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,w9:false,pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
 let state;
 function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3)return {...defaults(),...s.st}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
@@ -651,12 +652,14 @@ function compute(){
   res=shown_.filter(r=>!state.nb||r.p.nb===state.nb);res.nbs=nbs;
   res.allCount=state.nb?all.filter(r=>r.p.nb===state.nb).length:all.length;
   res.dates=dates;res.lo=lo;res.hi=hi;res.byFi=new Map(res.map(r=>[r.fi,r]));
-  // Fields grouped in their park; parks by borough, then most fields free every week.
+  // Fields grouped in their park; parks by borough, then A–Z by name, or (Most free) by how many
+  // fields are free every week. Fields in a park follow the same choice.
   const n=dates.length,byPark=new Map();
   for(const r of res){let g=byPark.get(r.f.p);if(!g){g={p:r.p,pi:r.f.p,rows:[]};byPark.set(r.f.p,g)}g.rows.push(r)}
   res.parks=[...byPark.values()];
-  for(const g of res.parks){g.rows.sort((x,y)=>y.pc-x.pc||y.score-x.score||y.run-x.run||x.f.id.localeCompare(y.f.id));g.every=g.rows.filter(r=>n&&r.nf===n).length;g.best=g.rows[0].pc}
-  res.parks.sort((x,y)=>(BORO[x.p.boro]||'~').localeCompare(BORO[y.p.boro]||'~')||y.every-x.every||y.best-x.best||x.p.name.localeCompare(y.p.name));
+  const az=state.sort!=='free',idc=(x,y)=>x.f.id.localeCompare(y.f.id,undefined,{numeric:true});
+  for(const g of res.parks){g.rows.sort((x,y)=>az?idc(x,y):y.pc-x.pc||y.score-x.score||y.run-x.run||idc(x,y));g.every=g.rows.filter(r=>n&&r.nf===n).length;g.best=Math.max(...g.rows.map(r=>r.pc))}
+  res.parks.sort((x,y)=>(BORO[x.p.boro]||'~').localeCompare(BORO[y.p.boro]||'~')||(az?0:y.every-x.every||y.best-x.best)||x.p.name.localeCompare(y.p.name));
 }
 // The most weeks on which one and the same hour inside the searched window is free.
 function sameHourWeeks(w){if(!w.length)return 0;const S=w[0].S,E=w[0].E,k=60/SEG;let best=0;
@@ -808,7 +811,8 @@ function listHTML(){
     body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div>${transitHTML(g.p)}</div>
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
-  return `<div class="meta"><span>${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
+  const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (unlit)</span>`:legend}<span class="note">Unlit fields go dark at dusk. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -1391,6 +1395,7 @@ document.addEventListener('click',e=>{
   if(t.id==='navMap'){e.preventDefault();location.hash='map';return}
   if(t.dataset.map!==undefined){e.stopPropagation();sel=+t.dataset.map;mapFromSearch();location.hash='map';return}
   if(t.dataset.md!==undefined){mt.d=clampD(+t.dataset.md);renderMap(true);return}
+  if(t.dataset.sort){state.sort=t.dataset.sort;update();return}
   if(t.dataset.mqp!==undefined){mqPick(+t.dataset.mqp);return}
   if(t.dataset.msel!==undefined){sel=+t.dataset.msel;renderMap(false);flyTo(sel);return}
   if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
