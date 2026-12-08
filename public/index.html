@@ -632,7 +632,7 @@ function compute(){
     const p=D.parks[f.p];
     if(state.boro&&p.boro!==state.boro)return;
     if(state.boro==='M'&&state.hideRI&&p.code==='M104')return;
-    if(state.lit&&!f.lit)return;if(state.full&&!f.full)return;if(state.pri&&!f.pri)return;if(state.fk&&FKIND.get(fi)!==state.fk)return;
+    if(state.lit&&!f.lit)return;if(state.pri&&!f.pri)return;
     if(parkSel!==null&&f.p!==parkSel)return;
     if(q.length){const hay=`${p.name} ${f.id} ${p.nb} ${BORO[p.boro]} ${p.code}`.toLowerCase();if(!q.every(t=>hay.includes(t)))return}
     if(state.mine){const fg=mineGroups(fi,lo,hi);
@@ -758,7 +758,7 @@ function controls(){
   ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
-  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit</button><button class="chip" id="full" aria-pressed="${state.full}">Full-size</button>${FKIND.size?`<button class="chip" id="fk" aria-pressed="${!!state.fk}" title="Fields whose permits are mostly for adults, or mostly for youth, from Parks' map. Click to switch.">${state.fk==='A'?'Mostly adult use':state.fk==='Y'?'Mostly youth use':'Adult / youth use'}</button>`:''}<button class="lnk" id="reset">Reset</button></div>`;
+  <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}">💡 Lit</button><button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
   if(state.mine){const sub=[r.f.surf||'Surface unknown',r.f.full?'full-size':''].filter(Boolean).map(esc).join(' · ');
@@ -1418,9 +1418,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='fo'){state.freeOnly=!state.freeOnly;update()}
   else if(t.id==='w9'){state.w9=!state.w9;update()}
   else if(t.id==='lit'){state.lit=!state.lit;update()}
-  else if(t.id==='fk'){state.fk=state.fk===''?'A':state.fk==='A'?'Y':'';update()}
   else if(t.id==='pri'){state.pri=!state.pri;update()}
-  else if(t.id==='full'){state.full=!state.full;update()}
   else if(t.id==='reset'){state=defaults();parkSel=null;sel=null;update()}
   else if(t.id==='more'){shown+=20;$('#list').innerHTML=listHTML()}
   else if(t.id==='clrp'){parkSel=null;update()}
