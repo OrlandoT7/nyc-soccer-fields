@@ -38,7 +38,7 @@ Environment
   CITY_TILES=0          leave out the streets and 3D buildings (tiles.openfreemap.org)
 
   Pending requests (pending.py): PENDING_TIMES (default 05:00,17:30 New York; "off"),
-  PENDING_DELAY (default 0.5 s), HOME_HOLDERS (holder names to leave out)
+  PENDING_DELAY (default 0.5 s), HOME_HOLDERS (the home organisation's holder names on Parks' map)
 """
 import base64
 import gzip

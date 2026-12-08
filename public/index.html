@@ -1262,7 +1262,18 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   .then(d=>fetch('pending.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.pendingDoc=p;return d})).then(d=>{
   D=d;D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
   if(D.pendingDoc&&D.pendingDoc.slots){const bySys=new Map(D.fields.map((f,i)=>[f.sys,i]).filter(([k])=>k)),d0=Date.parse(D.rangeStart+'T00:00:00Z');
-    for(const [sy,dt,s,e] of D.pendingDoc.slots){const fi=bySys.get(sy),d=Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5);if(fi!==undefined&&d>=0)D.pending.push([fi,d,s,e])}}
+    // Parks' public map decides what shows, the home organisation included: its slots carry a mark
+    // and the request number. Up to homeThrough they replace the data's own list of requests, which
+    // only lends each one its status (Submitted, Pending Final Approval) when it knows the number.
+    const day=dt=>Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5),mine=[];const last=day(D.rangeEnd);
+    // Parks names no holder on a request still Submitted, only its number: known numbers are ours.
+    const st=new Map(D.ours.map(o=>[String(o[5]),o[4]])),ht=D.pendingDoc.homeThrough;
+    for(const [sy,dt,s,e,h,rq] of D.pendingDoc.slots){const fi=bySys.get(sy),d=day(dt);if(fi===undefined||d<0||d>last)continue;
+      if(ORG&&ht&&(h||st.has(String(rq))))mine.push([fi,d,s,e,rq]);else D.pending.push([fi,d,s,e])}
+    if(ORG&&ht){const t=new Date(),lo=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`),hi=day(ht);
+      let gen=D.statuses.indexOf('Pending');
+      const status=rq=>{if(st.has(String(rq)))return st.get(String(rq));if(gen<0){gen=D.statuses.length;D.statuses.push('Pending')}return gen};
+      D.ours=D.ours.filter(o=>o[1]<lo||o[1]>hi).concat(mine.filter(m=>m[1]>=lo&&m[1]<=hi).map(([fi,d,s,e,rq])=>[fi,d,s,e,status(rq),rq]))}}
   // No home organisation configured: its permits are just permits, and its requests are not shown.
   if(!ORG){for(const h of D.held)h[6]=0;D.ours=[];D.filed=[]}
   HAS=!!ORG&&(D.ours.length>0||D.held.some(h=>h[6]));index();state=loadState();if(state.season>=D.seasons.length)state.season=0;if(!HAS)state.mine=false;PRI=D.fields.some(f=>f.pri);if(!PRI)state.pri=false;

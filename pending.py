@@ -13,16 +13,22 @@ A free half hour is absent. Anything in season and not `is_issued` is what this 
 runs it on a timer (PENDING_TIMES, New York time) for every field in planner.json that carries its
 Parks map id (`sys`), for every week planner.json covers, and writes pending.json beside it:
 
-    {"generatedAt": ..., "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute], ...]}
+    {"generatedAt": ..., "homeThrough": "YYYY-MM-DD",
+     "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute, home, requestNumber], ...]}
 
 No holder names are kept: the page shows these as "Pending request" and counts them in no group's
-hours. A run that Parks refuses three times in a row stops and keeps the previous pending.json.
+hours. `home` is 1 when the holder is the home organisation (HOME_HOLDERS), so the page shows the
+home organisation's pending requests from Parks' public map, the same source as everyone else's.
+Parks names no holder on a request still "Submitted", only its number: the page recognises the
+home organisation's own by number, from its list of requests. `homeThrough` is the last date read
+since slots carry these two fields; past it the page falls back to its own list of requests.
+A run that Parks refuses three times in a row stops and keeps the previous pending.json.
 
 Environment
   PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,17:30); "off" disables
   PENDING_DELAY     seconds between requests (default 0.5)
-  HOME_HOLDERS      comma-separated holder names to leave out (the home organisation's own
-                    permits, which the data already shows as its own)
+  HOME_HOLDERS      comma-separated holder names of the home organisation, as Parks' map spells
+                    them ("Our Club"): their slots are marked as the home organisation's
 """
 import json
 import os
@@ -82,33 +88,35 @@ def classify(status, body):
     return "ok"
 
 
-def unissued(doc, skip=frozenset()):
-    """[(start_unix, permit_number)] for in-season half hours held by a permit not yet issued."""
+def unissued(doc, home=frozenset()):
+    """[(start_unix, permit_number, is_home)] for in-season half hours held by a permit not yet
+    issued. `is_home`: the holder is one of `home` (lower-cased names)."""
     out = []
     for ts, v in (doc.get("availability") or {}).items():
         if not isinstance(v, dict) or not v.get("in_season") or v.get("is_issued") is True:
             continue
-        if (v.get("permit_holder") or "").strip().lower() in skip:
-            continue
-        out.append((int(ts), v.get("permit_number") or ""))
+        mine = (v.get("permit_holder") or "").strip().lower() in home
+        out.append((int(ts), v.get("permit_number") or "", mine))
     return out
 
 
 def blocks(sysid, half_hours):
     """Merge consecutive half hours of one permit into [sys, date, startMinute, endMinute]."""
     rows, cur = [], None
-    for ts, num in sorted(set(half_hours), key=lambda x: (str(x[1]), x[0])):
+    hh = [(x[0], x[1], x[2] if len(x) > 2 else False) for x in half_hours]
+    for ts, num, mine in sorted(set(hh), key=lambda x: (str(x[1]), x[0])):
         if cur and cur[2] == ts and cur[3] == num:
             cur[2] = ts + SLOT
         else:
             cur and rows.append(cur)
-            cur = [ts, ts, ts + SLOT, num]
+            cur = [ts, ts, ts + SLOT, num, mine]
     cur and rows.append(cur)
     out = []
-    for a, _, b, _ in rows:
+    for a, _, b, num, mine in rows:
         s, e = ny(a), ny(b)
         end = 1440 if e.date() != s.date() else e.hour * 60 + e.minute
-        out.append([sysid, s.date().isoformat(), s.hour * 60 + s.minute, end])
+        row = [sysid, s.date().isoformat(), s.hour * 60 + s.minute, end]
+        out.append(row + [1 if mine else 0, num])
     return out
 
 
@@ -144,16 +152,21 @@ PROGRESS = {}   # the run in progress, for /status: requests so far, of total; w
 def _read_slots(data_dir):
     try:
         with open(os.path.join(data_dir, "pending.json")) as f:
-            return [x for x in json.load(f).get("slots", []) if isinstance(x, list) and len(x) == 4]
-    except (OSError, ValueError):
-        return []
+            doc = json.load(f)
+        return ([x for x in doc.get("slots", []) if isinstance(x, list) and len(x) in (4, 6)],
+                doc.get("homeThrough") or "")
+    except (OSError, ValueError, AttributeError):
+        return [], ""
 
 
-def _write(data_dir, slots, partial=None):
-    """pending.json, atomically. `partial`: the last date this run has re-read so far."""
+def _write(data_dir, slots, partial=None, home_through=""):
+    """pending.json, atomically. `partial`: the last date this run has re-read so far.
+    `home_through`: the last date whose slots carry the home organisation's mark."""
     doc = {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "slots": slots}
     if partial:
         doc["partialThrough"] = partial
+    if home_through:
+        doc["homeThrough"] = home_through
     fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
     with os.fdopen(fd, "w") as f:
         json.dump(doc, f, separators=(",", ":"))
@@ -166,7 +179,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         return {"ok": False, "error": "a run is already going"}
     try:
         delay = float(os.environ.get("PENDING_DELAY", "0.5")) if delay is None else delay
-        skip = frozenset(h.strip().lower() for h in os.environ.get("HOME_HOLDERS", "").split(",") if h.strip())
+        home = frozenset(h.strip().lower() for h in os.environ.get("HOME_HOLDERS", "").split(",") if h.strip())
         systems, weeks = targets(data_dir)
         if limit:
             systems = systems[:limit]
@@ -179,7 +192,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             return st
         slots, retry, kinds = [], [], {}
         S = {"refused": 0, "last_bad": ""}
-        old = _read_slots(data_dir) if save else []
+        old, old_home = _read_slots(data_dir) if save else ([], "")
         PROGRESS.clear()
         PROGRESS.update(started=st["started"], total=len(systems) * len(weeks), requests=0,
                         weeksDone=0, weeks=len(weeks))
@@ -192,7 +205,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             verdict = classify(status, body)
             if verdict == "ok":
                 S["refused"] = 0
-                slots.extend(blocks(sysid, unissued(json.loads(body), skip)))
+                slots.extend(blocks(sysid, unissued(json.loads(body), home)))
             else:
                 key = f"{verdict} {status}"
                 kinds[key] = kinds.get(key, 0) + 1
@@ -221,7 +234,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             if save:
                 through = (w + timedelta(days=6)).isoformat()
                 keep = [x for x in old if x[1] > through]
-                _write(data_dir, sorted(slots + keep), partial=through)
+                _write(data_dir, sorted(slots + keep, key=str), partial=through,
+                       home_through=max(through, old_home))
         todo, retry = retry, []
         if todo:
             time.sleep(10)
@@ -237,9 +251,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         if last_bad:
             st["lastFailure"] = last_bad
         if save:
-            _write(data_dir, sorted(slots))
+            _write(data_dir, sorted(slots, key=str), home_through=(weeks[-1] + timedelta(days=6)).isoformat())
         else:
-            st["sample"] = sorted(slots)[:10]
+            st["sample"] = sorted(slots, key=str)[:10]
         log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "
             f"{len(slots)} blocks, failures seen: {kinds}")
         return st
