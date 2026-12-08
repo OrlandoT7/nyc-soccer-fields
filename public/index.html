@@ -387,7 +387,7 @@ function index(){
   // Requests Parks has not issued yet: Parks' map shows the slot unavailable, so do we. No holder, no hours.
   pendFD=new Map();for(const q of D.pending)put(pendFD,q[0]*1000+q[1],q);
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,pri:false,lit:false,full:false,mapMode:'simple'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'all',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,w9:false,pri:false,lit:false,full:false,mapMode:'simple'});
 let state;
 function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3)return {...defaults(),...s.st}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
@@ -540,7 +540,10 @@ function compute(){
     all.push({fi,f,p,w,nf,no,run,score,pc:dates.length?nf/dates.length:0});
   });
   // Neighbourhood chips offer only places with a field in these results.
-  const shown_=all.filter(r=>state.mine||!state.freeOnly||r.nf>0);
+  // 9+ weeks: the same free hour (Pick a time: the whole slot) on at least 9 of the weeks shown.
+  const w9on=state.w9&&!state.mine&&state.mode!=='now';
+  if(w9on)for(const r of all)r.same=state.mode==='pick'?r.nf:sameHourWeeks(r.w);
+  const shown_=all.filter(r=>state.mine||((!state.freeOnly||r.nf>0)&&(!w9on||r.same>=9)));
   const nbs=new Set(shown_.map(r=>r.p.nb));
   res=shown_.filter(r=>!state.nb||r.p.nb===state.nb);res.nbs=nbs;
   res.allCount=state.nb?all.filter(r=>r.p.nb===state.nb).length:all.length;
@@ -552,6 +555,12 @@ function compute(){
   for(const g of res.parks){g.rows.sort((x,y)=>y.pc-x.pc||y.score-x.score||y.run-x.run||x.f.id.localeCompare(y.f.id));g.every=g.rows.filter(r=>n&&r.nf===n).length;g.best=g.rows[0].pc}
   res.parks.sort((x,y)=>(BORO[x.p.boro]||'~').localeCompare(BORO[y.p.boro]||'~')||y.every-x.every||y.best-x.best||x.p.name.localeCompare(y.p.name));
 }
+// The most weeks on which one and the same hour inside the searched window is free.
+function sameHourWeeks(w){if(!w.length)return 0;const S=w[0].S,E=w[0].E,k=60/SEG;let best=0;
+  for(let t=S;t+60<=E;t+=SEG){const i=segIdx(t);let c=0;
+    for(const x of w){if(!x.segs)continue;let ok=true;for(let j=0;j<k;j++)if(x.segs[i+j]!=='f'){ok=false;break}if(ok)c++}
+    if(c>best)best=c}
+  return best}
 // The most common state of each segment across the weeks: the field's typical day.
 function typical(w){
   const out=[];
@@ -639,7 +648,7 @@ function controls(){
   <div class="chips"><button class="chip" data-boro="" aria-pressed="${!state.boro}">All boroughs</button>${Object.entries(BORO).map(([k,v])=>`<button class="chip" data-boro="${k}" aria-pressed="${state.boro===k}">${v}</button>`).join('')}</div>
   ${nbs.length||state.boro==='M'?`<div class="chips nbs">${state.boro==='M'?`<button class="chip sm" id="hri" aria-pressed="${state.hideRI}">Hide Randall's Island</button>`:''}${nbs.map(n=>`<button class="chip sm" data-nb="${esc(n)}" aria-pressed="${state.nb===n}">${esc(n)}</button>`).join('')}</div>`:''}
   ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}</div>`:`  <div class="row"><div class="tg">${[['all','All day'],['now','Now'],['pick','Pick a time']].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${state.mode===k}">${l}</button>`).join('')}</div>
-  ${state.mode==='now'?'':`<div class="tg">${sea}</div>
+  ${state.mode==='now'?'':`<div class="row" style="gap:8px"><div class="tg">${sea}</div><button class="chip" id="w9" aria-pressed="${state.w9}" title="Only fields free at the same time on at least 9 of the weeks shown">9+ weeks</button></div>
   ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}"></div>`:''}
   <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
   ${state.mode==='pick'?`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,m===1440?'Midnight':tm(m))).join('')}</select></div>`:''}</div>`}
@@ -1202,6 +1211,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='hri'){state.hideRI=!state.hideRI;if(state.hideRI&&state.nb==="Randall's Island")state.nb='';update()}
   else if(t.id==='ft'){state.mine=!state.mine;sel=null;update()}
   else if(t.id==='fo'){state.freeOnly=!state.freeOnly;update()}
+  else if(t.id==='w9'){state.w9=!state.w9;update()}
   else if(t.id==='lit'){state.lit=!state.lit;update()}
   else if(t.id==='pri'){state.pri=!state.pri;update()}
   else if(t.id==='full'){state.full=!state.full;update()}
