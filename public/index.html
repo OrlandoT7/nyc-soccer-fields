@@ -1047,6 +1047,20 @@ function transitHTML(p,big){
     :`<span class="ts note">No bus within a ${W.bus}-minute walk</span>`;
   return `<div class="tr">${sub||`<span class="ts note">No subway within a ${W.sub}-minute walk</span>`}${bus}</div>`;
 }
+// Neighbourhood names (NYC Planning's areas, geo.json "hoods") between borough and park zoom. They
+// fade out as the park names fade in, so the two never crowd each other; areas with a soccer park win
+// a collision. Dashes become line breaks so "Annadale-Huguenot-Prince's Bay" stays narrow.
+function addHoodLabels(){
+  if(!CFG.cityTiles||!G.hoods)return;
+  const feats=G.hoods.map(([la,lo,n,has])=>({type:'Feature',properties:{n:n.replace(/-/g,' - '),k:has?0:1},geometry:{type:'Point',coordinates:[lo,la]}}));
+  map.addSource('hoods',{type:'geojson',data:{type:'FeatureCollection',features:feats}});
+  map.addLayer({id:'hoods',type:'symbol',source:'hoods',minzoom:11,maxzoom:13.4,
+    layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'symbol-sort-key':['get','k'],
+      'text-transform':'uppercase','text-letter-spacing':.1,'text-size':['interpolate',['linear'],['zoom'],11,9.5,13,11.5],
+      'text-max-width':7,'text-line-height':1.15,'text-pitch-alignment':'viewport','text-rotation-alignment':'viewport','text-padding':4},
+    paint:{'text-color':'#9aa8d1','text-halo-color':'#081020','text-halo-width':1.4,
+      'text-opacity':['interpolate',['linear'],['zoom'],11,0,11.4,.85,12.7,.85,13.3,0]}});
+}
 // Park names over each park from neighbourhood zoom on, upright when the map tilts. MapLibre drops
 // a name that would overlap another; a park with more fields wins. Needs the font host (cityTiles).
 function addParkLabels(){
@@ -1312,6 +1326,7 @@ async function openMap(){
       map.addLayer({id:'boroline',type:'line',source:'shore',paint:{'line-color':'#7d8fc4','line-opacity':['interpolate',['linear'],['zoom'],9,.8,14,.35],
         'line-width':['interpolate',['linear'],['zoom'],9,1.6,14,1],'line-dasharray':[3,2]}},'parks');
       addBoroLabels();
+      addHoodLabels();
       addParkLabels();
       addTransit();
       const lab={f:'No permit',h:'Permitted',q:'Requested, not yet approved',o:ORG+' approved',p:ORG+' pending',d:'Dark (unlit)',x:'Closed',n:'No data'};
