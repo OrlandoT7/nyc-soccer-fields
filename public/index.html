@@ -363,12 +363,13 @@ const dateOf=i=>new Date(base.getFullYear(),base.getMonth(),base.getDate()+i);
 const KLAB={Y:'Youth',A:'Adult',C:'Construction'},KCOLS={Y:'#38bdf8',A:'#e879f9',E:'#fde047'};
 const klab=k=>k?(KLAB[k]||k):'';
 const kgroup=k=>!k?'':k==='Y'||k==='A'?k:k==='C'?'C':'E';
-function hkind(h){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);return k&&k[4]?k[4]:(HKIND.get(h[4])||'')}
+function hkind(h){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);return k&&k[4]?k[4]:((HKIND.get(h[4])||(D.orgKinds||[])[h[4]]||''))}
 const ktag=k=>k?` <span class="kt kt${kgroup(k)}">${esc(klab(k))}</span>`:'';
 // Holder groups, as the holders cards and the Who has it map show them. A holder's group comes
 // from its name and Parks' youth/adult type. People renting a field are one row, names withheld.
 const GRP=[['youth','Youth clubs','#38bdf8'],['school','Schools and colleges','#2dd4bf'],['league','Adult leagues','#fde68a'],['club','Adult clubs','#fb923c'],
-  ['company','Company teams','#a3e635'],['person','Individuals','#f472b6'],['event','Events and tournaments','#e879f9'],['hidden','Holder not published','#e5484d']];
+  ['company','Company teams','#a3e635'],['person','Individuals','#f472b6'],['event','Events and tournaments','#e879f9'],
+  ['parks','NYC Parks','#d6d3d1'],['other','Other','#64748b'],['hidden','Holder not published','#e5484d']];
 const GNAME=Object.fromEntries(GRP.map(g=>[g[0],g[1]])),GCOL=Object.fromEntries(GRP.map(g=>[g[0],g[2]]));
 const GRX={hidden:/^holder not published$/i,parks:/^(nyc parks|city parks foundation|manhattan recreation|summer on the hudson)/i,
   school:/\b(schools?|high|hs|college|university|cuny|psal|nycdoe|doe|charter|yeshiva|montessori|elementary|intermediate|prep)\b|\b(p|i|m)\.?\s?s\.?\s?\d|^(st\.?|saint)\s.*academy|(catholic|hall|hill) academy/i,
@@ -380,20 +381,21 @@ const GRX={hidden:/^holder not published$/i,parks:/^(nyc parks|city parks founda
   person:/^[A-Z][a-z][A-Za-z'’-]+( [A-Z]\.)?( [A-Z][a-z][A-Za-z'’-]+){1,2}$/,
   org:/\b(sports?|team|foundation|association|athletes|masters|mission|street|settlement|crusaders|brooklyn|queens|bronx|manhattan|staten|harlem|astoria|park|church|congregation|center|inc|llc|corp|group|society|council|nyc|ny|york|city|global|international|stars)\b/i};
 function groupOfName(n,k){n=(n||'').trim();const g=kgroup(k);
-  if(GRX.hidden.test(n))return 'hidden';if(GRX.parks.test(n))return 'event';
+  if(GRX.hidden.test(n))return 'hidden';if(GRX.parks.test(n))return 'parks';
   if(GRX.school.test(n)&&!GRX.notschool.test(n))return 'school';
   if(GRX.event.test(n)||g==='E')return 'event';
   if(GRX.person.test(n)&&g!=='Y'&&!GRX.org.test(n)&&!GRX.youth.test(n)&&!GRX.league.test(n)&&!GRX.club.test(n)&&!GRX.company.test(n))return 'person';
   if(g==='Y'||GRX.youth.test(n))return 'youth';
   if(GRX.league.test(n))return 'league';
   if(GRX.company.test(n))return 'company';
-  return 'club'}
+  if(g==='A'||GRX.club.test(n))return 'club';
+  return 'other'}
 const GOF=new Map();
 // Group of a holder key: an org index, -1 the home organisation, -2 every individual.
 function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,'A');if(o===-2)return 'person';
-  if(!GOF.has(o))GOF.set(o,groupOfName(D.orgs[o],HKIND.get(o)));return GOF.get(o)}
+  if(!GOF.has(o))GOF.set(o,groupOfName(D.orgs[o],HKIND.get(o)||(D.orgKinds||[])[o]||''));return GOF.get(o)}
 const isPerson=o=>o>=0&&gOf(o)==='person';
-const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:o===-2?'Individuals <span class="note">(names withheld)</span>':esc(D.orgs[o])+ktag(HKIND.get(o));
+const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:o===-2?'Individuals <span class="note">(names withheld)</span>':esc(D.orgs[o])+ktag(HKIND.get(o)||(D.orgKinds||[])[o]);
 const holderCol=o=>o===-1?COL.o:GCOL[gOf(o)];
 function groupsHTML(list,tot,hr){const g=new Map();for(const [o,v] of list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}
   return GRP.filter(([k])=>g.get(k)).map(([k,n,c])=>`<div class="gl"><i style="background:${c}"></i><span>${n}</span><span class="note">${hr(g.get(k))}</span><span class="note pc">${g.get(k)/tot<.005?'<1':Math.round(g.get(k)/tot*100)}%</span></div>`).join('')}
@@ -405,7 +407,7 @@ function pastHTML(fi){
   const seasons=PAST().slice().reverse().map(se=>({se,rows:se.rows.filter(r=>r[0]===fi)})).filter(x=>x.rows.length);
   if(!PAST().length)return '';
   const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-  const line=r=>`<div class="pr"><span class="tmr2">${WD[r[1]]} ${tm(r[2]).toLowerCase()}–${tm(r[3]).toLowerCase()}</span><span>${r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>`:esc(D.orgs[r[4]])+ktag(HKIND.get(r[4]))}</span><span class="note">${r[5]} wk</span></div>`;
+  const line=r=>`<div class="pr"><span class="tmr2">${WD[r[1]]} ${tm(r[2]).toLowerCase()}–${tm(r[3]).toLowerCase()}</span><span>${r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>`:esc(D.orgs[r[4]])+ktag(HKIND.get(r[4])||(D.orgKinds||[])[r[4]])}</span><span class="note">${r[5]} wk</span></div>`;
   const body=seasons.length?seasons.map(({se,rows})=>{const sorted=rows.slice().sort((a,b)=>a[1]-b[1]||a[2]-b[2]);
     return `<div class="note" style="margin:8px 0 2px;color:var(--ink)"><b>${esc(se.name)}</b></div>${sorted.slice(0,10).map(line).join('')}${sorted.length>10?`<p class="note">and ${sorted.length-10} more</p>`:''}`}).join('')
     :`<p class="note" style="margin:6px 0 0">No permits on this field in ${PAST().map(se=>esc(se.name)).join(' or ')}.</p>`;
