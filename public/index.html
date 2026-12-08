@@ -854,6 +854,7 @@ function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="ba
   if(mcolor==='who'){const A=mapOK?areaHolders():null,top=A?A.list.slice(0,6):[];
     return `<div class="lg">${top.map(([o],i)=>sw(A.cols[i],esc(o<0?(CFG.orgFull||ORG):D.orgs[o]))).join('')}${A&&A.list.length>6?sw(WHO_OTHER,'Other holders'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(WHO_FREE,'No permit')}${sw(MCOL.x,'Closed')}</div>`}
   return keyHTML()}
+const mcTabs=()=>`<div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>`;
 const MNOTE={avail:'Tall blocks are taken at the selected time.',busy:"Colour shows how much of this week's open time has a permit. Tall blocks are half or more.",who:'Colour shows who holds each field at the selected time, matching the holders card.'};   // mpri: the map's ★ Priority button
 const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
 const ACOL=['#38bdf8','#fbbf24','#fb923c','#c084fc','#f472b6','#2dd4bf','#a3e635','#94a3b8'];
@@ -1015,7 +1016,7 @@ function mapPanelHTML(){
   const pos=m=>(m-D0)/(D1-SEG-D0)*100;
   return `<section class="pcard"><div class="eyebrow">${DAYL[dt.getDay()]} ${dt.getDate()} ${MONL[dt.getMonth()]}</div>
   <h2 class="fn" style="font-size:19px" id="marea">${esc(areaName())}</h2>
-  <div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>
+  ${mcTabs()}
   <p class="note" style="margin:6px 0 10px">${MNOTE[mcolor]}</p>
   <div id="mleg">${legendHTML()}</div>
   <div class="cnt" id="mcnt"></div></section>
@@ -1042,7 +1043,7 @@ function renderMap(full){
   if(!mt)mapNow();
   const simple=state.mapMode!=='detailed';$('#mapv').classList.toggle('simple',simple);
   if(full){$('#mpan').innerHTML=simple?simplePanelHTML():mapPanelHTML();$('#mpan').classList.toggle('split',!simple);
-    const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">at the selected time</span></div>${keyHTML()}`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button>`}
+    const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">${mcolor==='busy'?'this week':'at the selected time'}</span></div>${mcTabs()}<div id="mleg" style="margin-top:8px">${legendHTML()}</div>`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button>`}
   renderCard();
   paintMap();fillRange();
 }
@@ -1060,8 +1061,8 @@ function paintMap(){
   if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
   D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
-  const cm=state.mapMode==='detailed'?mcolor:'avail',wc=cm==='who'?whoCols():null;
-  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off&&(state.mapMode!=='detailed'||mcolor==='avail')?1:0;const fi=ft.properties.f,bs=cm==='busy'?busyShare(fi):0;
+  const cm=mcolor,wc=cm==='who'?whoCols():null;
+  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off&&mcolor==='avail'?1:0;const fi=ft.properties.f,bs=cm==='busy'?busyShare(fi):0;
     ft.properties.c=off?'#1c2231':cm==='busy'?(bs<0?MCOL.n:BUSY.find(b=>bs<b[0])[1]):cm==='who'?whoColor(fi,s,wc):MCOL[s];
     ft.properties.k=off?0:cm==='busy'?(bs>=.5?1:0):(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
@@ -1140,7 +1141,7 @@ async function openMap(){
           const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
           pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhoq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
-      map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null||mcolor==='who')paintMap()}});
+      map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}if(mcolor==='who')paintMap()});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
       // At street level (zoom 14+) the card always counts what is on screen, however the camera got there.
       // Moves the page makes (a borough button, a field, 3D/2D) set progMove first. Any other move
@@ -1209,7 +1210,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='clrp'){parkSel=null;update()}
   else if(t.id==='mclose'){sel=null;renderMap(false)}
   else if(t.id==='mnow'){mapNow();renderMap(true);setTime(mt.t)}
-  else if(t.id==='mplay'){if(playT)return stopPlay();if(mt.t>=D1-SEG)setTime(D0);t.textContent='❚❚';playT=setInterval(()=>{if(mt.t>=D1-SEG)return stopPlay();setTime(mt.t+SEG)},450)}
+  else if(t.id==='mplay'){if(playT)return stopPlay();if(mt.t>=D1-SEG)setTime(D0);t.textContent='❚❚';playT=setInterval(()=>{if(mt.t>=D1-SEG)return stopPlay();setTime(Math.min(D1-SEG,Math.floor(mt.t/30)*30+30))},600)}
 
   else if(t.id==='copy'){
     const r=res.byFi.get(sel);if(!r)return;
