@@ -805,7 +805,7 @@ function holdersHTML(fi){
 // Who holds the permits on every field in view (or in the picked borough), this week
 // or for the rest of the season. Only a field's own bookings count, so a booking that
 // blocks a linked A/B half is not counted twice. Holder types wait on item 7.
-let mhold=null,mmore=false,AREA=null;
+let mhold=null,mmore=false,AREA=null,mpri=false;   // mpri: the map's ★ Priority button
 const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
 const ACOL=['#38bdf8','#fbbf24','#fb923c','#c084fc','#f472b6','#2dd4bf','#a3e635','#94a3b8'];
 // This week, the rest of the season the picked date is in, or the whole season after it.
@@ -820,7 +820,7 @@ const whoTG=()=>`<div class="tg who3"><button data-who="week" aria-pressed="${mw
 const whoNextNote=()=>{const n=nextSeason();return n?`${esc(n.name)}: only permits Parks has issued so far, through ${fmt(parseD(n.end)).slice(4)}. Renewals and new applications are still being decided.`:''};
 const whoEmpty=()=>mwho==='week'?'No permits this week.':mwho==='season'?'No permits for the rest of the season.':nextSeason()?`No permits issued yet for ${esc(nextSeason().name)}. Renewals and new applications are still being decided.`:'Parks has published nothing past this season yet.';
 function areaHolders(){
-  const [lo,hi]=whoRange(),key=[lo,hi,mboro,mboro?'':map.getBounds().toArray().flat().map(v=>v.toFixed(3))].join('|');
+  const [lo,hi]=whoRange(),key=[lo,hi,mpri,mboro,mboro?'':map.getBounds().toArray().flat().map(v=>v.toFixed(3))].join('|');
   if(AREA&&AREA.key===key)return AREA;
   const hrs=new Map(),fieldsOf=new Map();let tot=0,works=0,pend=0,nf=0;
   let fis=D.fields.map((_,i)=>i).filter(inView),near=false;
@@ -849,7 +849,7 @@ function areaCardHTML(){
   const fm=A.list.filter(([,v])=>v.mine).reduce((t,[,v])=>t+v.m,0),fpc=fm/A.tot*100;
   const where=mboro==='*'?'across NYC':mboro?`in ${BORO[mboro]}`:`on screen${boroList()?' in '+boroList():''}`;
   return head+named+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
-  <p class="note" style="margin:2px 0 0">${A.near?'Nothing on screen; showing the nearest field':`${A.nf} field${A.nf===1?'':'s'} ${where}`} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro||A.near?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
+  <p class="note" style="margin:2px 0 0">${A.near?'Nothing on screen; showing the nearest field':`${A.nf} ${mpri?'priority ':''}field${A.nf===1?'':'s'} ${where}`} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro||A.near?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
   <div class="hb">${T.map(([,v],i)=>`<i style="width:${v.m/A.tot*100}%;background:${A.cols[i]}"></i>`).join('')}${rest>0?`<i style="width:${rest/A.tot*100}%;background:#334155"></i>`:''}</div>
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
@@ -921,7 +921,7 @@ const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="backg
 // The map's area: a borough letter, '*' for every NYC field, or '' for only the
 // fields on screen (after a drag or zoom). Counts and titles follow it.
 let mboro='';
-const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
+const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}${PRI?`<button data-mpri="1" aria-pressed="${mpri}">★ Priority</button>`:''}`;
 function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
   progMove=true;
   if(!k){map.fitBounds(NYC,{padding:40,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});return}
@@ -931,7 +931,7 @@ function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)retu
   const c=map.cameraForBounds([[a[0],a[1]],[a[2],a[3]]],{padding:{top:70,bottom:40,left:300,right:380},bearing:-20});
   if(c)map.flyTo({center:c.center,zoom:c.zoom+.2,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});
 }
-const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro==='*')return true;if(mboro)return D.parks[f.p].boro===mboro;
+const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mpri&&!f.pri)return false;if(mboro==='*')return true;if(mboro)return D.parks[f.p].boro===mboro;
   const q=map.project([ll[1],ll[0]]),c=map.getCanvas();if(q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight)return true;
   // Zoomed right in, a field's middle can sit off screen while its outline fills it: any visible part counts.
   const b=fieldBox(fi);if(!b)return false;const v=map.getBounds();
@@ -943,7 +943,7 @@ function fieldBox(fi){if(!BOX){BOX=new Map();for(const ft of G.fields.features){
     walk(ft.geometry.coordinates);BOX.set(ft.properties.f,[w,so,e,n])}}return BOX.get(fi)}
 // When nothing is on screen, the field nearest the middle of it (within ~1.5 km), so the card is never empty.
 function nearestField(){const c=map.getCenter();let best=-1,bd=1e9;
-  D.fields.forEach((f,fi)=>{const ll=f.ll||D.parks[f.p].ll;if(!ll)return;const dx=(ll[1]-c.lng)*84,dy=(ll[0]-c.lat)*111;const d=dx*dx+dy*dy;if(d<bd){bd=d;best=fi}});
+  D.fields.forEach((f,fi)=>{const ll=f.ll||D.parks[f.p].ll;if(!ll||(mpri&&!f.pri))return;const dx=(ll[1]-c.lng)*84,dy=(ll[0]-c.lat)*111;const d=dx*dx+dy*dy;if(d<bd){bd=d;best=fi}});
   return bd<=2.25?best:-1}
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
   D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
@@ -954,10 +954,10 @@ function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,
 function boroList(){const seen=new Set();D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
   const n=[...'MBQXR'].filter(k=>seen.has(k)).map(k=>BORO[k]);return n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`}
 function areaName(){
-  if(!mapOK)return 'Fields that allow soccer';if(mboro==='*')return 'Every NYC field';if(mboro)return `${BORO[mboro]} fields`;const seen=new Set();
+  if(!mapOK)return 'Fields that allow soccer';const pw=mpri?'priority ':'';if(mboro==='*')return mpri?'Every NYC priority field':'Every NYC field';if(mboro)return `${BORO[mboro]} ${pw}fields`;const seen=new Set();
   D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
   const n=[...'MBQXR'].filter(k=>seen.has(k)).map(k=>BORO[k]);
-  return !n.length?'No fields on screen':`${n.length===5?'NYC':n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`} fields on screen`;
+  return !n.length?'No fields on screen':`${n.length===5?'NYC':n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`} ${mpri?'priority ':''}fields on screen`;
 }
 function mapPanelHTML(){
   const dt=dateOf(mt.d),mon=monday(mt.d);
@@ -1009,7 +1009,7 @@ function paintMap(){
   if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
   D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
-  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),off=only&&!only.has(ft.properties.f);ft.properties.c=off?'#1c2231':MCOL[s];ft.properties.k=!off&&(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
+  for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off?1:0;ft.properties.c=off?'#1c2231':MCOL[s];ft.properties.k=!off&&(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
   countView();
 }
@@ -1064,8 +1064,10 @@ async function openMap(){
       if(CFG.cityTiles)map.setLight({anchor:'map',position:[1.4,300,40],color:'#ffffff',intensity:.45});
       const tall=['==',['get','k'],1];
       map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
+      // Priority fields: a gold edge on the outline (the points get a gold ring).
+      map.addLayer({id:'priline',type:'line',source:'fields',filter:['all',['==',['get','p'],1],['!=',['get','s'],1]],paint:{'line-color':'#f5b301','line-width':1.6}});
       map.addLayer({id:'selected',type:'line',source:'fields',filter:['==',['get','s'],1],paint:{'line-color':'#ffffff','line-width':2.5}});
-      const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,1]});
+      const pt=r=>({'circle-color':['get','c'],'circle-radius':['interpolate',['linear'],['zoom'],10,r,16,9],'circle-stroke-color':['case',['==',['get','s'],1],'#ffffff',['==',['get','p'],1],'#f5b301','#081020'],'circle-stroke-width':['case',['==',['get','s'],1],2.5,['==',['get','p'],1],1.8,1]});
       map.addLayer({id:'far',type:'circle',source:'points',maxzoom:13.5,paint:pt(3.5)});
       map.addLayer({id:'points',type:'circle',source:'points',minzoom:13.5,filter:['==',['get','o'],0],paint:pt(3)});
       // Borough lines, so the five read apart: a lit edge around each, and its name when zoomed out.
@@ -1086,9 +1088,10 @@ async function openMap(){
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
+      // At street level (zoom 14+) the card always counts what is on screen, however the camera got there.
       // Moves the page makes (a borough button, a field, 3D/2D) set progMove first. Any other move
       // (drag, scroll, pinch, double-click, the zoom buttons) is the person's: counts follow the screen.
-      map.on('moveend',()=>{if(progMove){progMove=false;return}if(mboro){mboro='';AREA=null;$('#mboro').innerHTML=boroBtns();countView();renderCard()}});
+      map.on('moveend',()=>{if(progMove){progMove=false;if(map.getZoom()<14)return}if(mboro){mboro='';AREA=null;$('#mboro').innerHTML=boroBtns();countView();renderCard()}});
       mapOK=true;renderMap(true);flyTo(sel);
     });
   }catch(err){$('#mpan').innerHTML=`<p class="note">The map could not load: ${esc(err.message)}</p>`}
@@ -1129,6 +1132,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.md!==undefined){mt.d=clampD(+t.dataset.md);renderMap(true);return}
   if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
   if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
+  if(t.dataset.mpri){mpri=!mpri;mhold=null;AREA=null;$('#mboro').innerHTML=boroBtns();renderCard();paintMap();return}
   if(t.dataset.mm){state.mapMode=t.dataset.mm;saveState();renderMap(true);return}
   if(t.dataset.who){mwho=t.dataset.who;renderMap(false);return}
   if(t.dataset.ho!==undefined){const o=+t.dataset.ho;mhold=mhold===o?null:o;renderCard();paintMap();return}
