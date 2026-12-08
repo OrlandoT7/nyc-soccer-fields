@@ -210,6 +210,18 @@ def status():
         "started", "finished", "ok", "fields", "weeks", "requests", "failures", "failureKinds", "slots", "error") if k in last}}
     if pending.PROGRESS:
         out["pending"]["running"] = dict(pending.PROGRESS)
+    # What the saved pending.json holds, without holder names or request numbers: how far it
+    # reaches and how many slots, so it can be checked without signing in.
+    try:
+        with open(os.path.join(DATA, "pending.json")) as f:
+            doc = json.load(f)
+        days = sorted(x[1] for x in doc.get("slots", []))
+        out["pending"]["file"] = {k: doc.get(k) for k in (
+            "generatedAt", "partialThrough", "homeThrough", "coverageThrough") if doc.get(k)}
+        out["pending"]["file"].update(slots=len(days), first=days[0] if days else None,
+                                      last=days[-1] if days else None)
+    except Exception:  # noqa: BLE001 — no file yet is a state, not an error
+        pass
     return out
 
 

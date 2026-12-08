@@ -121,6 +121,16 @@ class Running(unittest.TestCase):
         self.assertEqual(json.loads(self.get("/status")[1])["scrapedAt"], "2027-01-01T09:00")
         self.assertIn(b"<script>", self.get("/")[1])
 
+    def test_status_summarises_pending_without_names(self):
+        import os
+        self.start(PUBLIC_ACCESS="1")
+        with open(os.path.join(self.data, "pending.json"), "w") as f:
+            json.dump({"generatedAt": "g", "coverageThrough": "2027-08-31",
+                       "slots": [["S", "2026-12-12", 780, 840, 1, 900001], ["S", "2027-01-31", 900, 960, 0, 5]]}, f)
+        got = json.loads(self.get("/status")[1])["pending"]["file"]
+        self.assertEqual(got, {"generatedAt": "g", "coverageThrough": "2027-08-31", "slots": 2,
+                               "first": "2026-12-12", "last": "2027-01-31"})
+
     def test_gzipped_upload(self):
         self.start(PUBLIC_ACCESS="1", UPLOAD_KEY="k")
         req = urllib.request.Request(self.base + "/upload/geo.json", data=gzip.compress(b'{"type":"x"}'), method="POST",

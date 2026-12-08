@@ -500,12 +500,14 @@ function deadlinesHTML(){
   // applications (seasonRequests: every request bar Denied and Withdrawn, however it was filed).
   // Parks gives no filing date, so this is requests for the season, not filings inside the window.
   // Older data without the count falls back to the apply ledger, which knows only tool filings.
-  const filed=w=>{const sr=D.seasonRequests;if(sr&&w.play in sr)return {n:sr[w.play],all:true};if(sr)return {n:0,all:true};
+  // seasonStatus splits them: approved, and pending (anything Parks has not decided yet).
+  const filed=w=>{const ss=D.seasonStatus;if(ss)return {split:ss[w.play]||{approved:0,pending:0}};
+    const sr=D.seasonRequests;if(sr&&w.play in sr)return {n:sr[w.play],all:true};if(sr)return {n:0,all:true};
     const kind=w.k==='Renewals'?['renew']:['copy','new'];
     return {n:(D.filed||[]).filter(([kd,day])=>{const t=new Date(day+'T00:00');return kind.includes(kd)&&t>=w.s&&t<=w.e}).length,all:false}};
   return `<div class="dl">${[...open,...next].map(w=>{const isOpen=w.s<=now,left=days(now,w.e);
     return `<div class="dlc${isOpen&&left<=14?' soon':''}"><div class="dlk">${esc(w.k)} · ${esc(w.play)}</div><div class="dld">${md(w.s)} – ${md(w.e)}</div>
-    <div class="dls">${isOpen?`<b>Open</b> · ${left} day${left===1?'':'s'} left`:`Opens in ${days(now,w.s)} days`}</div>${isOpen&&HAS?(f=>`<div class="dls">${FI} ${f.all?`${ORG}: ${f.n} ${esc(w.play)} request${f.n===1?'':'s'}`:`${ORG} filed ${f.n}`}</div>`)(filed(w)):''}</div>`}).join('')}</div>
+    <div class="dls">${isOpen?`<b>Open</b> · ${left} day${left===1?'':'s'} left`:`Opens in ${days(now,w.s)} days`}</div>${isOpen&&HAS?(f=>`<div class="dls">${FI} ${f.split?`${ORG}: <span class="key"><i class="sw" style="background:${COL.o}"></i>${f.split.approved} approved</span> <span class="key"><i class="sw" style="background:${COL.p}"></i>${f.split.pending} pending</span>`:f.all?`${ORG}: ${f.n} ${esc(w.play)} request${f.n===1?'':'s'}`:`${ORG} filed ${f.n}`}</div>`)(filed(w)):''}</div>`}).join('')}</div>
     <details id="tl"${tlOpen?' open':''}><summary><span class="lnk">Application calendar</span><a class="note dlsrc" href="https://www.nycgovparks.org/permits/field-and-court/request/priorities" target="_blank" rel="noopener">Windows from NYC Parks ↗</a></summary>${timelineHTML()}</details>`;
 }
 function mineGroups(fi,lo,hi){
