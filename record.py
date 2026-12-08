@@ -1,24 +1,27 @@
-"""The season record: who held each field, day by day, as Parks' map had it last before the day began.
+"""The season record: who held each field, half hour by half hour, as Parks' map had it at the time.
 
-Parks publishes no past. Its map answers only from the present onward, and its permit download
+Parks publishes no past. Its map answers for today and the days ahead, never a day gone, and its permit download
 drops a day once it has gone, so a finished season has to be written down while it is still
 ahead. Every pending read (pending.py, 05:00 and 17:30 New York, weekends too) already asks the
 map for every field, week by week, nearest week first. This module keeps, for each field and
 date, the approved (issued) permits from the latest of those answers that came **before the
-date's window opened**:
+half hour began**, so each slot holds whoever held the field at that time. The window:
 
     Monday to Friday   17:00 to close
     Saturday, Sunday   the whole day
 
-After its window opens a day cannot change in the record, because no later answer qualifies, so
-each day freezes at its final state on its own. A read that fails leaves the earlier answer
+Once a half hour has begun no later answer can change it, so the record freezes slot by slot, and
+a day is final once it is over. A read that fails leaves the earlier answer
 standing, and every entry carries the time of the answer it came from, so how fresh a day is can
 always be checked. Only time inside the window is kept.
 
 data/record.json:
 
-    {"Winter 2027": {"2026-12-09": {"M144-ZN02-SOCCER-1": [asOfUnix, [[start, end, holder,
-                                                                       permit, kind, home], ...]]}}}
+    {"Winter 2027": {"2026-12-09": {"M144-ZN02-SOCCER-1": [beforeOpenUnix, lastUnix,
+                                     [[start, end, holder, permit, kind, home], ...]]}}}
+
+`beforeOpenUnix` is the latest answer taken before the window opened (0 if none was), `lastUnix`
+the latest applied at all.
 
 `start`/`end` are minutes after midnight, New York; `kind` is pending.kind_code's; `home` is 1
 for the home organisation (HOME_HOLDERS). An empty list means Parks' map showed no approved
@@ -91,24 +94,31 @@ def _put(out, cur, home):
 def update(rec, sysid, doc, fetched_unix, home=frozenset()):
     """Fold one field-week answer, fetched at `fetched_unix`, into `rec`. Returns the dates written.
 
-    A date is written only when the answer came before its window opened, and only from
-    FIRST_DAY on. The map answers from the present on, so a date's answer is whole whenever it
-    qualifies: a 05:00 answer covers a weekday's 17:00 window, and a weekend day is taken from an
-    answer the day before."""
+    Each half hour keeps the latest answer taken **before it began**: whoever held the field at
+    that time. So an answer rewrites a date only from the later of the window's opening and the
+    next half hour after it was taken; what came before stays as earlier answers had it. The map
+    answers for the whole of today and the days ahead, never the past, so a date it lists is
+    whole."""
     when = pending.ny(fetched_unix)
     by_day = day_blocks(doc, home)
-    closes = {d for d in (doc.get("close") or {})}
-    dates = set(by_day) | {date.fromisoformat(d) for d in closes if _iso(d)}
+    dates = set(by_day) | {date.fromisoformat(d) for d in (doc.get("close") or {}) if _iso(d)}
     written = []
     for d in sorted(dates):
-        if d < FIRST_DAY:
-            continue
-        opens = datetime.combine(d, datetime.min.time()) + timedelta(minutes=window_open(d))
-        if when >= opens:
+        if d < FIRST_DAY or d < when.date():
             continue
         lo, hi = window_open(d), _close(doc, d)
-        kept = [[max(s, lo), min(e, hi)] + rest for s, e, *rest in by_day.get(d, []) if e > lo and s < hi]
-        rec.setdefault(season_of(d), {}).setdefault(d.isoformat(), {})[sysid] = [int(fetched_unix), sorted(kept)]
+        cut = lo
+        if d == when.date():
+            now = when.hour * 60 + when.minute + (1 if when.second else 0)
+            cut = max(lo, -(-now // 30) * 30)                 # the next half hour still to begin
+        if cut >= hi:
+            continue
+        day = rec.setdefault(season_of(d), {}).setdefault(d.isoformat(), {})
+        prev = day.get(sysid)
+        kept = [[s, min(e, cut)] + rest for s, e, *rest in (prev[2] if prev else []) if s < cut]
+        new = [[max(s, cut), min(e, hi)] + rest for s, e, *rest in by_day.get(d, []) if e > cut and s < hi]
+        before = int(fetched_unix) if cut == lo else (prev[0] if prev else 0)
+        day[sysid] = [before, int(fetched_unix), sorted(kept + new)]
         written.append(d)
     return written
 
@@ -142,24 +152,22 @@ def save(data_dir, rec):
 
 
 def summary(rec, fields, today=None):
-    """Per season: days frozen, how many of them hold every field, the oldest answer behind a
-    frozen day, and the first frozen days missing a field. For /status: the check that the record
-    is being written."""
+    """Per season: days recorded, days over (final), how many of those hold every field, and the
+    longest a final day's window waited on its last answer from before it opened (about 12 h when
+    the 05:00 read lands; more means reads failed and an older answer stood). For /status: the
+    check that the record is being written."""
     now = pending.ny_now() if today is None else today
     out = {}
     for season, days in sorted(rec.items()):
-        frozen = {d: v for d, v in days.items()
-                  if now >= datetime.combine(date.fromisoformat(d), datetime.min.time()) + timedelta(minutes=window_open(date.fromisoformat(d)))}
-        short = sorted(d for d, v in frozen.items() if fields and len(v) < fields)
-        # How long before a frozen day's window its answer was taken, at worst: about 12 h when the
-        # 05:00 read lands; a day or more means reads failed and an older answer stands.
+        final = {d: v for d, v in days.items() if date.fromisoformat(d) < now.date()}
+        short = sorted(d for d, v in final.items() if fields and len(v) < fields)
         gap = max(((datetime.combine(date.fromisoformat(d), datetime.min.time())
                     + timedelta(minutes=window_open(date.fromisoformat(d))) - pending.ny(x[0])).total_seconds()
-                   for d, v in frozen.items() for x in v.values()), default=None)
-        out[season] = {"days": len(days), "frozen": len(frozen), "frozenComplete": len(frozen) - len(short),
-                       "missingFields": {d: fields - len(frozen[d]) for d in short[:10]},
+                   for d, v in final.items() for x in v.values() if x[0]), default=None)
+        out[season] = {"days": len(days), "final": len(final), "finalComplete": len(final) - len(short),
+                       "missingFields": {d: fields - len(final[d]) for d in short[:10]},
                        "first": min(days) if days else None, "last": max(days) if days else None,
-                       "permits": sum(len(x[1]) for v in days.values() for x in v.values())}
+                       "permits": sum(len(x[2]) for v in days.values() for x in v.values())}
         if gap is not None:
             out[season]["longestHoursBeforeWindow"] = round(gap / 3600, 1)
     return out

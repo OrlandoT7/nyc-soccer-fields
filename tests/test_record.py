@@ -30,35 +30,44 @@ def answer(*permits, closes=("2026-12-09", "2026-12-10", "2026-12-11", "2026-12-
 
 
 class Record(unittest.TestCase):
-    def test_a_weekday_keeps_the_answer_before_five_and_then_freezes(self):
-        rec = {}
-        wed = answer((2026, 12, 9, 15, 19, "Club A", 1, "Sport - Youth"))
-        record.update(rec, "S", wed, ts(2026, 12, 9, 5))
-        got = rec["Winter 2027"]["2026-12-09"]["S"]
-        self.assertEqual(got[1], [[1020, 1140, "Club A", "1", "Y", 0]])       # clipped to 17:00
-        changed = answer((2026, 12, 9, 17, 19, "Club B", 2, "Sport - Adult"))
-        record.update(rec, "S", changed, ts(2026, 12, 9, 17, 30))             # after it opened
-        self.assertEqual(rec["Winter 2027"]["2026-12-09"]["S"], got)          # frozen
+    def day(self, rec, d, field="S"):
+        return rec["Winter 2027"][d][field]
 
-    def test_a_weekend_day_comes_from_an_answer_the_day_before(self):
+    def test_each_half_hour_keeps_the_last_answer_from_before_it_began(self):
+        rec = {}
+        record.update(rec, "S", answer((2026, 12, 9, 15, 21, "Club A", 1, "Sport - Youth")), ts(2026, 12, 9, 5))
+        self.assertEqual(self.day(rec, "2026-12-09")[2], [[1020, 1260, "Club A", "1", "Y", 0]])   # from 17:00
+        # At 17:40 the evening went to Club B: half hours from 18:00 take it, 17:00-18:00 stays Club A.
+        record.update(rec, "S", answer((2026, 12, 9, 17, 21, "Club B", 2, "Sport - Adult")), ts(2026, 12, 9, 17, 40))
+        self.assertEqual(self.day(rec, "2026-12-09")[2],
+                         [[1020, 1080, "Club A", "1", "Y", 0], [1080, 1260, "Club B", "2", "A", 0]])
+        self.assertEqual(self.day(rec, "2026-12-09")[0], ts(2026, 12, 9, 5))          # before-window answer kept
+
+    def test_a_day_gone_is_never_rewritten(self):
+        rec = {}
+        record.update(rec, "S", answer((2026, 12, 9, 18, 19, "Club A", 1, None)), ts(2026, 12, 9, 5))
+        before = json.dumps(self.day(rec, "2026-12-09"))
+        record.update(rec, "S", answer((2026, 12, 9, 18, 19, "Club B", 2, None)), ts(2026, 12, 10, 5))
+        self.assertEqual(json.dumps(self.day(rec, "2026-12-09")), before)
+
+    def test_a_weekend_day_takes_its_own_morning_answer(self):
         rec = {}
         sat = answer((2026, 12, 12, 9, 11, "Club A", 1, "Sport - Youth"))
-        record.update(rec, "S", sat, ts(2026, 12, 12, 5))                      # Saturday 05:00: too late
-        self.assertNotIn("2026-12-12", rec.get("Winter 2027", {}))
-        record.update(rec, "S", sat, ts(2026, 12, 11, 17, 30))                 # Friday evening
-        self.assertEqual(rec["Winter 2027"]["2026-12-12"]["S"][1], [[540, 660, "Club A", "1", "Y", 0]])
+        record.update(rec, "S", sat, ts(2026, 12, 11, 17, 30))                       # Friday evening
+        record.update(rec, "S", answer((2026, 12, 12, 9, 11, "Club C", 3, None)), ts(2026, 12, 12, 5))
+        self.assertEqual(self.day(rec, "2026-12-12")[2], [[540, 660, "Club C", "3", "", 0]])
 
     def test_weekday_daytime_is_outside_the_window_and_an_empty_day_is_an_answer(self):
         rec = {}
         record.update(rec, "S", answer((2026, 12, 10, 9, 12, "School", 3, "Sport - Youth")), ts(2026, 12, 9, 17, 30))
-        self.assertEqual(rec["Winter 2027"]["2026-12-10"]["S"][1], [])
-        self.assertEqual(rec["Winter 2027"]["2026-12-11"]["S"][1], [])          # in `close`, no permits
+        self.assertEqual(self.day(rec, "2026-12-10")[2], [])
+        self.assertEqual(self.day(rec, "2026-12-11")[2], [])                          # in `close`, no permits
 
     def test_the_home_holder_is_marked_and_unnamed_holders_are_said_so(self):
         rec = {}
         doc = answer((2026, 12, 9, 18, 19, "NYC Footy", 4, "Sport - Adult"), (2026, 12, 9, 20, 21, None, 5, None))
         record.update(rec, "S", doc, ts(2026, 12, 9, 5), frozenset({"nyc footy"}))
-        self.assertEqual(rec["Winter 2027"]["2026-12-09"]["S"][1],
+        self.assertEqual(self.day(rec, "2026-12-09")[2],
                          [[1080, 1140, "NYC Footy", "4", "A", 1], [1200, 1260, "Holder not published", "5", "", 0]])
 
     def test_nothing_before_the_first_day_and_seasons_by_parks(self):
@@ -69,18 +78,17 @@ class Record(unittest.TestCase):
         self.assertEqual(record.season_of(date(2027, 4, 1)), "Spring/Summer 2027")
         self.assertEqual(record.season_of(date(2027, 9, 1)), "Fall 2027")
 
-    def test_summary_counts_frozen_days_and_names_a_field_that_is_missing(self):
+    def test_summary_counts_final_days_and_names_a_field_that_is_missing(self):
         rec = {}
         record.update(rec, "S", answer(), ts(2026, 12, 9, 5))
         record.update(rec, "T", answer(), ts(2026, 12, 8, 17, 30))
-        sm = record.summary(rec, 2, today=datetime(2026, 12, 9, 18))
-        w = sm["Winter 2027"]
-        self.assertEqual(w["frozen"], 1)                                       # only the 9th has opened
-        self.assertEqual(w["frozenComplete"], 1)
-        sm = record.summary({"Winter 2027": {"2026-12-09": {"S": [ts(2026, 12, 9, 5), []]}}}, 2,
-                            today=datetime(2026, 12, 9, 18))
-        self.assertEqual(sm["Winter 2027"]["missingFields"], {"2026-12-09": 1})
-        self.assertEqual(sm["Winter 2027"]["longestHoursBeforeWindow"], 12.0)
+        w = record.summary(rec, 2, today=datetime(2026, 12, 10, 6))["Winter 2027"]
+        self.assertEqual(w["final"], 1)                                               # only the 9th is over
+        self.assertEqual(w["finalComplete"], 1)
+        self.assertEqual(w["longestHoursBeforeWindow"], 23.5)                          # T's answer, 8th 17:30
+        rec["Winter 2027"]["2026-12-09"].pop("T")
+        w = record.summary(rec, 2, today=datetime(2026, 12, 10, 6))["Winter 2027"]
+        self.assertEqual(w["missingFields"], {"2026-12-09": 1})
 
     def test_a_read_that_stops_early_still_saves_what_it_recorded(self):
         calls = []
@@ -99,7 +107,7 @@ class Record(unittest.TestCase):
                 st = pending.collect(d, delay=0, log=lambda *a: None)
                 self.assertFalse(st["ok"])
                 rec = record.load(d)
-                self.assertEqual(rec["Winter 2027"]["2026-12-12"]["S"][1], [[540, 600, "Club A", "1", "", 0]])
+                self.assertEqual(rec["Winter 2027"]["2026-12-12"]["S"][2], [[540, 600, "Club A", "1", "", 0]])
         finally:
             pending.time.time = real_time
             pending.targets, pending.fetch = saved[0], saved[1]
