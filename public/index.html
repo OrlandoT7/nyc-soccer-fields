@@ -16,7 +16,7 @@
    COLOUR night navy ground, pitch green free, signal red booked, sky blue home organisation, deep navy dark
    TYPE Geist for text, Geist Mono for clock times and counts; one small scale, slate for secondary text
    LAYOUT Find: controls strip, board left, sticky field detail right. Map: controls, full map, overlay card. One column under 900px */
-:root{color-scheme:dark;--bg:#0b1120;--panel:#0f172a;--panel2:#131d33;--line:#1e293b;--ink:#e2e8f0;--mute:#94a3b8;--free:#34d399;--held:#e5484d;--ours:#6d73a6;--ours-ink:#c3c7ea;--brand:#505673;--dark:#2a2d35;--x1:#1b1d23;--x2:#24272e}
+:root{color-scheme:dark;--bg:#0b1120;--panel:#0f172a;--panel2:#131d33;--line:#1e293b;--ink:#e2e8f0;--mute:#94a3b8;--free:#34d399;--held:#f43f5e;--ours:#7c82b8;--ours-ink:#c3c7ea;--brand:#505673;--dark:#2a2d35;--x1:#1b1d23;--x2:#24272e}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font:15px/1.5 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -81,7 +81,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .tag{font-size:12px;border-radius:999px;padding:1px 8px;border:1px solid}
 .tag.ap{color:var(--ours-ink);border-color:color-mix(in srgb,var(--ours) 60%,transparent);background:color-mix(in srgb,var(--ours) 18%,transparent)}
 .fi{width:18px;height:18px;vertical-align:-4px;flex:none}.chip .fi{margin-right:4px}
-.tag.pe{color:#fcd34d;border-color:color-mix(in srgb,#f59e0b 45%,transparent);background:color-mix(in srgb,#f59e0b 10%,transparent)}
+.tag.pe{color:#ddd6fe;border-color:color-mix(in srgb,#c4b5fd 45%,transparent);background:color-mix(in srgb,#c4b5fd 10%,transparent)}
 .dh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding-top:8px}.dh b{font-size:17px}
 .head{font-size:clamp(20px,2.3vw,27px);font-weight:600;line-height:1.15;letter-spacing:-.015em;margin:2px 0 4px;text-wrap:balance}
 .head b{color:var(--free);font-weight:600}
@@ -126,8 +126,8 @@ input[type=range]{accent-color:var(--free);width:140px}
 .strip{display:flex;gap:3px}
 .c{flex:1;height:8px;border-radius:3px;background:var(--held)}
 .c.f{background:var(--free)}.c.o{background:var(--ours)}.c.d{background:var(--dark)}
-.c.p{background:#f59e0b}.c.q{background:#8b93a3}.c.n{background:var(--x1)}
-.fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#fcd34d}.fyb+.fyb{margin-top:12px}
+.c.p{background:#c4b5fd}.c.q{background:#f59e0b}.c.n{background:var(--x1)}
+.fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#ddd6fe}.fyb+.fyb{margin-top:12px}
 .c.x{background:repeating-linear-gradient(135deg,var(--x1) 0 3px,var(--x2) 3px 6px)}
 .btn{color:var(--ink);border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .btn.pri{background:var(--free);color:#052e1f;border-color:var(--free);font-weight:600}
@@ -278,7 +278,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 .tlm span{position:absolute;top:2px;transform:translateX(2px);white-space:nowrap}
 .sw.pl{height:4px}
 .fyx{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ours) 16%,transparent);border:1px solid color-mix(in srgb,var(--ours) 40%,transparent);font-size:12.5px}
-.fyx b{font-family:var(--mono);font-weight:500;font-size:14px;color:var(--ours-ink)}.fyx b.pe{color:#fcd34d}
+.fyx b{font-family:var(--mono);font-weight:500;font-size:14px;color:var(--ours-ink)}.fyx b.pe{color:#ddd6fe}
 #mcard .mh .tg button{padding:4px 9px;font-size:11.5px}
 /* Hover tooltip */
 .tip{position:fixed;z-index:60;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 10px 30px #0007;max-width:300px}
@@ -289,13 +289,13 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 /* Home organisation's time */
 .fyh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .wd{font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:6px;color:var(--ours-ink);background:color-mix(in srgb,var(--ours) 22%,transparent)}
-.wd.p{color:#fcd34d;background:color-mix(in srgb,#f59e0b 16%,transparent)}
+.wd.p{color:#ddd6fe;background:color-mix(in srgb,#c4b5fd 16%,transparent)}
 .tmr2{font-family:var(--mono);font-size:13px;font-weight:500}
 .fyh .tag{font-size:11px;padding:0 7px}.fyh .then{margin-left:auto;font-size:11.5px;color:var(--faint)}
 .fyb .day{margin-top:7px}
 .fwk{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:4px 0 16px}
 .fwt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.fwt b{font-size:15px}
-.ftl{grid-template-columns:repeat(5,1fr)}.ftl b.o{color:var(--ours-ink)}.ftl b.pe{color:#fcd34d}.ftl b{font-size:20px}
+.ftl{grid-template-columns:repeat(5,1fr)}.ftl b.o{color:var(--ours-ink)}.ftl b.pe{color:#ddd6fe}.ftl b{font-size:20px}
 .fwr{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;height:22px}
 .fwl{font:500 11px var(--mono);color:var(--mute);text-transform:uppercase}.fwr.off .fwl{color:var(--faint)}
 .fwb{height:14px;border-radius:5px}
@@ -345,7 +345,8 @@ const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],DAYL=['Sunday','Monday','
 const BORO={M:'Manhattan',B:'Brooklyn',Q:'Queens',X:'Bronx',R:'Staten Island'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const D0=480,D1=1380,SEG=15,NSEG=(D1-D0)/SEG;
-const COL={f:'#34d399',h:'#e5484d',q:'#60a5fa',o:'#6d73a6',p:'#f59e0b',d:'#2a2d35',x:'#1d2027'};
+// Pending is amber for anyone's request; Footy's own pending is a light purple beside Footy approved.
+const COL={f:'#34d399',h:'#f43f5e',q:'#f59e0b',o:'#7c82b8',p:'#c4b5fd',d:'#2a2d35',x:'#1d2027'};
 // Follow the computer's light or dark setting. Only the two "off" shades change:
 // near-black dark/closed would read as heavy ink on a white page.
 const LIGHT=matchMedia('(prefers-color-scheme: light)');
@@ -375,8 +376,8 @@ const ktag=k=>k?` <span class="kt kt${kgroup(k)}">${esc(klab(k))}</span>`:'';
 // Holder groups, as the holders cards and the Who has it map show them. Youth or adult comes only
 // from Parks (its map's permit type, else the "- Youth" / "- Adult" its event names end in); the
 // name decides only the plain cases: a school, NYC Parks, a league, "Youth" in it. Else Other.
-const GRP=[['youth','Youth clubs','#38bdf8'],['school','Schools and colleges','#2dd4bf'],['league','Adult leagues','#fde68a'],['club','Adult clubs','#fb923c'],
-  ['company','Company teams','#a3e635'],['event','Events and tournaments','#e879f9'],
+const GRP=[['youth','Youth clubs','#38bdf8'],['school','Schools and colleges','#2dd4bf'],['league','Adult leagues','#f472b6'],['club','Adult clubs','#a3e635'],
+  ['company','Company teams','#86efac'],['event','Events and tournaments','#e879f9'],
   ['parks','NYC Parks','#d6d3d1'],['other','Other','#64748b'],['hidden','Holder not published','#e5484d']];
 const GNAME=Object.fromEntries(GRP.map(g=>[g[0],g[1]])),GCOL=Object.fromEntries(GRP.map(g=>[g[0],g[2]]));
 const GRX={hidden:/^holder not published$/i,parks:/^(nyc parks|city parks foundation|manhattan recreation|summer on the hudson)/i,
@@ -607,7 +608,7 @@ function mineGroups(fi,lo,hi){
 function mineLine(g,fi,lo,hi){
   const ap=g.st==='Approved',k=ap?'o':'p',ds=g.dates;
   // The typical day on these dates, with the home organisation's own slot drawn over it.
-  // Its other time those days is amber unless Parks has issued it.
+  // Its other time those days is light purple (pending) unless Parks has issued it.
   const days=ds.map(d=>{const x=dayOf(fi,d),hf=(heldFD.get(fi*1000+d)||[]).filter(h=>h[6]);
     return {...x,segs:x.segs.map((v,i)=>{if(v!=='o')return v;const t=D0+i*SEG+7;return hf.some(h=>h[2]<=t&&h[3]>t)?'o':'p'})}});
   const ty=typical(days).map((x,i)=>{const t=D0+i*SEG;return t>=g.a&&t<g.b?k:x});
@@ -776,7 +777,7 @@ function rowHTML(r){
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
 }
 // The home organisation's time at a glance: totals, then one bar per weekday whose shade is how many
-// fields it holds at that time (purple approved, amber pending only).
+// fields it holds at that time (purple approved, light purple pending only).
 function mineWeekHTML(){
   const A=[...Array(7)].map(()=>[...Array(NSEG)].map(()=>({a:new Map(),p:new Map()})));
   let ah=0,ph=0,cost=0;const parks=new Set();
@@ -863,8 +864,8 @@ function select(fi){
 }
 // ---- map: the city at one date and time, after soccerfields.fyi ------------
 let progMove=true,map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
-const MCOL={f:'#34d399',h:'#f43f5e',q:'#60a5fa',o:'#7c82b8',p:'#f59e0b',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
-const MBAR={...MCOL,p:'#f59e0b',d:'#232a4d',x:'#3a4150'};
+const MCOL={f:'#34d399',h:'#f43f5e',q:'#f59e0b',o:'#7c82b8',p:'#c4b5fd',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
+const MBAR={...MCOL,p:'#c4b5fd',d:'#232a4d',x:'#3a4150'};
 const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const NYC=[[-74.26,40.49],[-73.70,40.92]],LIMIT=[[-74.6,40.3],[-73.35,41.1]];
 const iso=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
@@ -977,12 +978,12 @@ function busyShare(fi){const mon=wkStart(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC=
   const v=op?pm/op:-1;BUSYC.m.set(fi,v);return v}
 // The holders card's colours, for the fields in view: the top 8 by hours, the rest grey.
 function whoCols(){const A=mapOK?areaHolders():null,m=new Map();if(A)A.list.forEach(([o],i)=>m.set(o,A.cols[i]));return m}
-function whoColor(fi,s,wc){if(s==='q')return GCOL.hidden;if(s==='q')return MCOL.q;if(s==='p')return MCOL.p;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
+function whoColor(fi,s,wc){if(s==='q')return MCOL.q;if(s==='p')return MCOL.p;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
   const x=dayAt(fi,mt.d),h=x&&x.allHeld.find(h=>h[0]===fi&&h[2]<=mt.t&&h[3]>mt.t);
   if(!h)return MCOL.o;const o=h[6]?-1:h[4];return wc.get(o)||holderCol(o)}
 function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   if(mcolor==='busy')return `<div class="lg">${BUSY.map(([,c,t])=>sw(c,t)).join('')}</div>`;
-  if(mcolor==='who')return `<div class="lg">${HAS?sw(COL.o,esc(ORG))+sw(MCOL.p,ORG+' pending'):''}${GRP.filter(([k])=>k!=='hidden').map(([,n,c])=>sw(c,n)).join('')}${sw(MCOL.x,'Closed for works')}${sw(GCOL.hidden,'Holder not published')}${sw(WHO_FREE,'No permit')}</div>`;
+  if(mcolor==='who')return `<div class="lg">${HAS?sw(COL.o,esc(ORG))+sw(MCOL.p,ORG+' pending'):''}${GRP.filter(([k])=>k!=='hidden').map(([,n,c])=>sw(c,n)).join('')}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed for works')}${sw(GCOL.hidden,'Holder not published')}${sw(WHO_FREE,'No permit')}</div>`;
 
   return keyHTML()}
 const mcTabs=()=>`<div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>`;
