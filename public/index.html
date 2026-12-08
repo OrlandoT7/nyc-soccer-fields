@@ -774,7 +774,7 @@ function select(fi){
 }
 // ---- map: the city at one date and time, after soccerfields.fyi ------------
 let progMove=true,map=null,mapOK=false,pop=null,threeD=true,mt=null,mwho='week',playT=null;
-const MCOL={f:'#34d399',h:'#f43f5e',q:'#9aa1ae',o:'#7c82b8',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
+const MCOL={f:'#34d399',h:'#f43f5e',q:'#9aa1ae',o:'#7c82b8',p:'#f59e0b',d:'#2b3566',x:'#4b5563',n:'#2c2f37'};
 const MBAR={...MCOL,p:'#f59e0b',d:'#232a4d',x:'#3a4150'};
 const HCOL=['#f5b83d','#f2994a','#c084fc','#f472b6','#e5484d','#a3a3a3'];
 const MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -785,7 +785,11 @@ const clampD=d=>Math.max(0,Math.min(last(),d));
 const segIdx=t=>Math.max(0,Math.min(NSEG-1,Math.floor((t-D0)/SEG)));
 const cache=new Map();
 function dayAt(fi,d){if(d<0||d>last())return null;const k=fi*1000+d;let x=cache.get(k);if(!x){x=dayOf(fi,d);cache.set(k,x)}return x}
-const stAt=fi=>{const x=dayAt(fi,mt.d);return x?x.segs[segIdx(mt.t)]:'n'};
+// The map tells the home organisation's approved time ('o', issued to it) from its requests
+// still pending ('p'): Find a field already does, and one colour for both read as approved.
+const mseg=(x,i)=>{const s=x.segs[i];if(s!=='o')return s;const t=D0+i*SEG+1;return x.allHeld.some(h=>h[6]&&h[2]<=t&&h[3]>t)?'o':'p'};
+const msegs=x=>x.segs.map((_,i)=>mseg(x,i));
+const stAt=fi=>{const x=dayAt(fi,mt.d);return x?mseg(x,segIdx(mt.t)):'n'};
 const heldAt=(x,t)=>x.allHeld.find(h=>h[2]<=t&&h[3]>t);
 const oursAt=(x,t)=>x.allOurs.find(o=>o[2]<=t&&o[3]>t);
 const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
@@ -820,14 +824,15 @@ const monday=d=>d-(dateOf(d).getDay()+6)%7;
 function statusHTML(fi){
   const x=dayAt(fi,mt.d);
   if(!x)return `<div class="stat note">No Parks data for ${fmt(dateOf(mt.d))}. It runs ${fmt(dateOf(0))} to ${fmt(dateOf(last()))}.</div>`;
-  const i=segIdx(mt.t),s=x.segs[i];let j=i;while(j<NSEG&&x.segs[j]===s)j++;
-  const end=D0+j*SEG,nx=x.segs[j],at=tm(mt.t).toLowerCase(),t1=mt.t+1;
+  const i=segIdx(mt.t),s=mseg(x,i);let j=i;while(j<NSEG&&mseg(x,j)===s)j++;
+  const end=D0+j*SEG,nx=j<NSEG?mseg(x,j):'',at=tm(mt.t).toLowerCase(),t1=mt.t+1;
   const nh=j<NSEG&&nx==='h'?heldAt(x,end+1):null;
-  const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
+  const then=j>=NSEG?'':nx==='d'?', then dark (not lit)':nx==='h'?`, then ${esc(nh?D.orgs[nh[4]]:'permitted')}`:nx==='o'?', then '+ORG:nx==='p'?`, then ${ORG} pending`:nx==='q'?', then a pending request':nx==='x'?', then closed':'';
   let a,b;
   if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
   else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
-  else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
+  else if(s==='p'){const o=oursAt(x,t1);a=`${ORG} pending at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()} · not issued yet`:'Not issued yet'}
+  else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
   else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request at ${at}`;b=`Not issued yet${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
   else if(s==='d'){a=`Dark at ${at}`;b=`Not lit: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
@@ -839,7 +844,7 @@ function weekHTML(fi){
   for(let i=0;i<7;i++){
     const d=mon+i,x=dayAt(fi,d),on=d===mt.d;
     const title=x?runsText(x.segs,q=>{const h=heldAt(x,D0+q*SEG+1);return h?D.orgs[h[4]]:''}):'No data';
-    rows+=`<button class="wrow${on?' on':''}" data-md="${d}"${x?'':' disabled'}><span>${DAYS[dateOf(d).getDay()]}</span><span class="wbar" style="background:${x?barBG(x.segs,MBAR):'var(--x1)'}"${x?` data-tf="${tipId(i2=>segTip(x.segs,i2,whoAt(x,i2),`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}`,MBAR))}"`:''}>${on?`<i class="tick" style="left:${pos(mt.t)}%"></i>`:''}</span></button>`;
+    rows+=`<button class="wrow${on?' on':''}" data-md="${d}"${x?'':' disabled'}><span>${DAYS[dateOf(d).getDay()]}</span><span class="wbar" style="background:${x?barBG(msegs(x),MBAR):'var(--x1)'}"${x?` data-tf="${tipId(i2=>segTip(x.segs,i2,whoAt(x,i2),`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}`,MBAR))}"`:''}>${on?`<i class="tick" style="left:${pos(mt.t)}%"></i>`:''}</span></button>`;
   }
   return `<div class="eyebrow" style="margin-top:14px">This week</div><div class="wk7">${rows}</div>
   <div class="ticks" style="margin-left:calc(2.6em + 8px)">${[[480,'8 am'],[900,'3 pm'],[1320,'10 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div>`;
@@ -878,13 +883,13 @@ function busyShare(fi){const mon=monday(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={
   const v=op?pm/op:-1;BUSYC.m.set(fi,v);return v}
 // The holders card's colours, for the fields in view: the top 8 by hours, the rest grey.
 function whoCols(){const A=mapOK?areaHolders():null,m=new Map();if(A)A.list.slice(0,8).forEach(([o],i)=>m.set(o,A.cols[i]));return m}
-function whoColor(fi,s,wc){if(s==='q')return MCOL.q;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
+function whoColor(fi,s,wc){if(s==='q')return MCOL.q;if(s==='p')return MCOL.p;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
   const x=dayAt(fi,mt.d),h=x&&x.allHeld.find(h=>h[0]===fi&&h[2]<=mt.t&&h[3]>mt.t);
   if(!h)return MCOL.o;const o=h[6]?-1:h[4];return wc.get(o)||WHO_OTHER}
 function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   if(mcolor==='busy')return `<div class="lg">${BUSY.map(([,c,t])=>sw(c,t)).join('')}</div>`;
   if(mcolor==='who'){const A=mapOK?areaHolders():null,top=A?A.list.slice(0,6):[];
-    return `<div class="lg">${top.map(([o],i)=>sw(A.cols[i],esc(o<0?(CFG.orgFull||ORG):D.orgs[o]))).join('')}${A&&A.list.length>6?sw(WHO_OTHER,'Other holders'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(WHO_FREE,'No permit')}${sw(MCOL.x,'Closed')}</div>`}
+    return `<div class="lg">${top.map(([o],i)=>sw(A.cols[i],esc(o<0?(CFG.orgFull||ORG):D.orgs[o]))).join('')}${A&&A.list.length>6?sw(WHO_OTHER,'Other holders'):''}${HAS?sw(MCOL.p,ORG+' pending'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(WHO_FREE,'No permit')}${sw(MCOL.x,'Closed')}</div>`}
   return keyHTML()}
 const mcTabs=()=>`<div class="tg mcm" style="margin:8px 0 2px">${[['avail','Availability'],['who','Who has it'],['busy','Busiest']].map(([k,t])=>`<button data-mc="${k}" aria-pressed="${mcolor===k}">${t}</button>`).join('')}</div>`;
 const MNOTE={avail:'Tall blocks are taken at the selected time.',busy:"Colour shows how much of this week's open time has a permit. Tall blocks are half or more.",who:'Colour shows who holds each field at the selected time, matching the holders card.'};   // mpri: the map's ★ Priority button
@@ -998,7 +1003,7 @@ function mapCardHTML(){
   ${f.sys?'':`<p class="note edge">${esc(NOMAP)}</p>`}${transitHTML(p,true)}${statusHTML(sel)}${weekHTML(sel)}${holdersHTML(sel)}`;
 }
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
-  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
+  return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG+' approved')+sw(MCOL.p,ORG+' pending'):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
 // What the camera is looking at, as the Detailed panel's title.
 // The map's area: a borough letter, '*' for every NYC field, or '' for only the
 // fields on screen (after a drag or zoom). Counts and titles follow it.
@@ -1028,7 +1033,7 @@ function nearestField(){const c=map.getCenter();let best=-1,bd=1e9;
   D.fields.forEach((f,fi)=>{const ll=f.ll||D.parks[f.p].ll;if(!ll||(mpri&&!f.pri))return;const dx=(ll[1]-c.lng)*84,dy=(ll[0]-c.lat)*111;const d=dx*dx+dy*dy;if(d<bd){bd=d;best=fi}});
   return bd<=2.25?best:-1}
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
-  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
+  D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='p'||s==='q')n.t++;else if(s!=='n')n.x++});
   el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
   const ar=$('#marea');if(ar)ar.textContent=areaName();
   const lg=$('#mleg');if(lg&&mcolor==='who')lg.innerHTML=legendHTML();
@@ -1091,12 +1096,12 @@ const pcCol=r=>{if(!r)return '#3a4660';if(r.pc>=.999)return COL.f;if(r.pc>=.5)re
 function pointsFC(){return {type:'FeatureCollection',features:D.fields.map((f,i)=>({f,i})).filter(x=>x.f.ll||D.parks[x.f.p].ll).map(({f,i})=>({type:'Feature',properties:{f:i,o:G.outlined.has(i)?1:0},geometry:{type:'Point',coordinates:[(f.ll||D.parks[f.p].ll)[1],(f.ll||D.parks[f.p].ll)[0]]}}))}}
 function paintMap(){
   if(!mapOK||!mt)return;const n={f:0,t:0,x:0},st=new Map();
-  D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
+  D.fields.forEach((_,fi)=>{const s=stAt(fi);st.set(fi,s);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='p'||s==='q')n.t++;else if(s!=='n')n.x++});
   const only=mhold!==null&&state.mapMode==='detailed'&&AREA?AREA.fieldsOf.get(mhold)||new Set():null;
   const cm=mcolor,wc=cm==='who'?whoCols():null;
   for(const ft of [...G.fields.features,...G.points.features]){const s=st.get(ft.properties.f),pf=D.fields[ft.properties.f].pri,off=(only&&!only.has(ft.properties.f))||(mpri&&!pf);ft.properties.p=PRI&&pf&&!off&&mcolor==='avail'?1:0;const fi=ft.properties.f,bs=cm==='busy'?busyShare(fi):0;
     ft.properties.c=off?'#1c2231':cm==='busy'?(bs<0?MCOL.n:BUSY.find(b=>bs<b[0])[1]):cm==='who'?whoColor(fi,s,wc):MCOL[s];
-    ft.properties.k=off?0:cm==='busy'?(bs>=.5?1:0):(s==='h'||s==='o')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
+    ft.properties.k=off?0:cm==='busy'?(bs>=.5?1:0):(s==='h'||s==='o'||s==='p')?1:0;ft.properties.s=ft.properties.f===sel?1:0}
   map.getSource('fields').setData(G.fields);map.getSource('points').setData(G.points);
   countView();
 }
@@ -1162,7 +1167,7 @@ async function openMap(){
         'line-width':['interpolate',['linear'],['zoom'],9,1.6,14,1],'line-dasharray':[3,2]}},'parks');
       addBoroLabels();
       addTransit();
-      const lab={f:'No permit',h:'Permitted',q:'Pending request',o:ORG,d:'Dark: not lit',x:'Closed',n:'No data'};
+      const lab={f:'No permit',h:'Permitted',q:'Pending request',o:ORG+' approved',p:ORG+' pending',d:'Dark: not lit',x:'Closed',n:'No data'};
       for(const id of ['fields','points','far']){
         map.on('click',id,e=>{const fi=e.features[0].properties.f;select(fi);flyTo(fi)});
         map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
@@ -1171,7 +1176,7 @@ async function openMap(){
           pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
           const st=stAt(fi),x=dayAt(fi,mt.d),h=x&&(st==='h'||st==='o'||st==='x')?heldAt(x,mt.t):null;
           const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
-          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhoq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
+          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhopq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}if(mcolor==='who')paintMap()});
       // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
