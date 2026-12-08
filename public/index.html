@@ -197,7 +197,9 @@ input[type=range]{accent-color:var(--free);width:140px}
 #mt::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--free) 40%,transparent)}
 .mb{position:absolute;z-index:2;top:12px;left:50%;transform:translateX(-50%);border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px)}
 .mb button{padding:6px 12px;font-size:12.5px}
-.tg .tgs{width:1px;align-self:stretch;margin:4px 3px;background:var(--line)}
+.mapv .maplibregl-ctrl-group button.dim{font:600 11px Geist,system-ui,sans-serif;color:#0b1120;width:29px}
+.mapv .hvp .maplibregl-popup-content{padding:9px 12px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);max-width:260px}
+.hv b{display:block;font-size:13.5px;font-weight:600}.hv .hvf{color:var(--mute);font-size:12.5px}.hv .hvs{margin-top:4px;font-size:12.5px;font-weight:500}
 .mapv .maplibregl-popup .maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:13px Geist,system-ui,sans-serif}
 .mapv .maplibregl-popup-tip{display:none}
 @media(max-width:900px){#mkey{display:none}.mb{top:auto;bottom:calc(42% + 16px);max-width:calc(100% - 16px);overflow-x:auto}#mpan.split{gap:6px}.frow{grid-template-columns:minmax(0,1fr)}.mapv{height:80vh}.mm{display:none}#mapv.simple #mpan,#mpan{top:auto;bottom:8px;left:8px;right:8px;width:auto;max-height:42%}#mcard,#mapv.simple #mcard{top:8px;left:8px;right:8px;width:auto;max-height:46%}.mtg{bottom:auto;top:60%}}
@@ -898,7 +900,7 @@ function renderMap(full){
   if(!mt)mapFromSearch();
   const simple=state.mapMode!=='detailed';$('#mapv').classList.toggle('simple',simple);
   if(full){$('#mpan').innerHTML=simple?simplePanelHTML():mapPanelHTML();$('#mpan').classList.toggle('split',!simple);
-    const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">at the selected time</span></div>${keyHTML()}`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button><i class="tgs"></i><button data-dim="3d" aria-pressed="${threeD}" title="Tilted, with fields raised">3D</button><button data-dim="2d" aria-pressed="${!threeD}" title="Flat, from above">2D</button>`}
+    const k=$('#mkey');k.hidden=!simple;if(simple)k.innerHTML=`<div class="kh"><b>Key</b><span class="note">at the selected time</span></div>${keyHTML()}`;$('#mboro').innerHTML=boroBtns();$('#mmode').innerHTML=`<button data-mm="simple" aria-pressed="${simple}">Simple</button><button data-mm="detailed" aria-pressed="${!simple}">Detailed</button>`}
   renderCard();
   paintMap();fillRange();
 }
@@ -937,6 +939,10 @@ async function openMap(){
     map=new maplibregl.Map({container:'mapbox',attributionControl:false,bounds:NYC,maxBounds:LIMIT,pitch:45,bearing:-20,maxPitch:75,
       style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+    map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group';
+      d.innerHTML=`<button type="button" class="dim" aria-label="Show flat 2D map">2D</button>`;const b=d.firstChild;
+      b.onclick=()=>{threeD=!threeD;b.textContent=threeD?'2D':'3D';b.setAttribute('aria-label',threeD?'Show flat 2D map':'Show tilted 3D map');
+        map.easeTo({pitch:threeD?55:0,bearing:threeD?-20:0,duration:800})};return d},onRemove(){}},'bottom-right');
     map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'NYC Open Data · NYC Parks permits'}),'bottom-right');
     map.on('load',()=>{
       floorZoom();
@@ -958,8 +964,10 @@ async function openMap(){
         map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
         map.on('mouseleave',id,()=>{map.getCanvas().style.cursor='';pop&&pop.remove()});
         map.on('mousemove',id,e=>{const fi=e.features[0].properties.f,f=D.fields[fi];
-          pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:10});
-          pop.setLngLat(e.lngLat).setHTML(`<b>${esc(D.parks[f.p].name)}</b><br>${esc(f.id)} · ${lab[stAt(fi)]} at ${tm(mt.t).toLowerCase()}`).addTo(map)});
+          pop=pop||new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'hvp'});
+          const st=stAt(fi),x=dayAt(fi,mt.d),h=x&&(st==='h'||st==='o'||st==='x')?heldAt(x,mt.t):null;
+          const who=st==='h'&&h?` · ${esc(D.orgs[h[4]])}`:'';
+          pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fho'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
       map.on('dragstart',()=>{if(mboro){mboro='';$('#mboro').innerHTML=boroBtns()}});
@@ -1004,8 +1012,6 @@ document.addEventListener('click',e=>{
   if(t.dataset.mw!==undefined){mt.d=clampD(mt.d+ +t.dataset.mw);renderMap(true);return}
   if(t.dataset.mb!==undefined){flyBoro(t.dataset.mb);return}
   if(t.dataset.mm){state.mapMode=t.dataset.mm;saveState();renderMap(true);return}
-  if(t.dataset.dim){threeD=t.dataset.dim==='3d';for(const b of document.querySelectorAll('[data-dim]'))b.setAttribute('aria-pressed',String((b.dataset.dim==='3d')===threeD));
-    map&&map.easeTo({pitch:threeD?55:0,bearing:threeD?-20:0,duration:800});return}
   if(t.dataset.who){mwho=t.dataset.who;renderMap(false);return}
   if(t.dataset.ho!==undefined){const o=+t.dataset.ho;mhold=mhold===o?null:o;renderCard();paintMap();return}
   if(t.id==='hmore'){mmore=!mmore;renderCard();return}
