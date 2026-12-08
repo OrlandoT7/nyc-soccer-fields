@@ -820,7 +820,10 @@ function areaHolders(){
   const [lo,hi]=whoRange(),key=[lo,hi,mboro,mboro?'':map.getBounds().toArray().flat().map(v=>v.toFixed(3))].join('|');
   if(AREA&&AREA.key===key)return AREA;
   const hrs=new Map(),fieldsOf=new Map();let tot=0,works=0,pend=0,nf=0;
-  D.fields.forEach((_,fi)=>{if(!inView(fi))return;nf++;
+  let fis=D.fields.map((_,i)=>i).filter(inView),near=false;
+  if(!fis.length&&!mboro){const n=nearestField();if(n>=0){fis=[n];near=true}}
+  const want=new Set(fis);
+  D.fields.forEach((_,fi)=>{if(!want.has(fi))return;nf++;
     for(let d=lo;d<=hi;d++){const x=dayAt(fi,d);if(!x)continue;
       // Every permit the builder flagged as the home organisation's (h[6]) is one line, key -1,
       // however many names Parks files it under.
@@ -830,18 +833,20 @@ function areaHolders(){
       // A request Parks has already issued is approved time, not pending.
       for(const o of x.allOurs)if(o[0]===fi&&!x.allHeld.some(h=>h[6]&&h[0]===fi&&h[2]<o[3]&&h[3]>o[2]))pend+=o[3]-o[2]}});
   const list=[...hrs].filter(([o])=>o<0||listed(D.orgs[o])).sort((a,b)=>b[1].m-a[1].m);let ci=0;
-  return AREA={key,lo,hi,nf,tot,works,pend,fieldsOf,list,cols:list.map(([,v])=>v.mine?COL.o:ACOL[ci++%ACOL.length])};
+  return AREA={key,lo,hi,nf,tot,works,pend,fieldsOf,list,fis,near,cols:list.map(([,v])=>v.mine?COL.o:ACOL[ci++%ACOL.length])};
 }
 function areaCardHTML(){
   const A=areaHolders(),hr=m=>`${Math.round(m/60).toLocaleString('en-US')} hr`;
   const tg=whoTG();
   const head=`<div class="mh" style="align-items:flex-start"><b style="font-size:15px;line-height:1.3">Who holds the permits</b>${tg}</div>`;
-  if(!A.tot)return head+`<p class="note" style="margin:8px 0 0">${whoEmpty()}</p>`;
+  // Three fields or fewer on screen: name them, so a close look reads as "this field".
+  const named=!mboro&&A.fis.length&&A.fis.length<=3?`<p class="note" style="margin:4px 0 0">${A.near?'Nearest field: ':''}${A.fis.map(fi=>`<b style="color:var(--ink)">${esc(D.parks[D.fields[fi].p].name)} · ${esc(D.fields[fi].id)}</b>`).join('<br>')}</p>`:'';
+  if(!A.tot)return head+named+`<p class="note" style="margin:8px 0 0">${A.nf?`No permits on ${A.nf===1?'this field':'these fields'} for ${mwho==='week'?'this week':mwho==='season'?'the rest of the season':'next season so far'}.`:whoEmpty()}</p>`;
   const top=A.list[0][1].m,shown=mmore?A.list:A.list.slice(0,8),T=A.list.slice(0,10),rest=A.tot-T.reduce((t,[,v])=>t+v.m,0);
   const fm=A.list.filter(([,v])=>v.mine).reduce((t,[,v])=>t+v.m,0),fpc=fm/A.tot*100;
   const where=mboro==='*'?'across NYC':mboro?`in ${BORO[mboro]}`:`on screen${boroList()?' in '+boroList():''}`;
-  return head+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
-  <p class="note" style="margin:2px 0 0">${A.nf} fields ${where} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
+  return head+named+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
+  <p class="note" style="margin:2px 0 0">${A.near?'Nothing on screen; showing the nearest field':`${A.nf} field${A.nf===1?'':'s'} ${where}`} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro||A.near?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
   <div class="hb">${T.map(([,v],i)=>`<i style="width:${v.m/A.tot*100}%;background:${A.cols[i]}"></i>`).join('')}${rest>0?`<i style="width:${rest/A.tot*100}%;background:#334155"></i>`:''}</div>
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
@@ -924,7 +929,19 @@ function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)retu
   if(c)map.flyTo({center:c.center,zoom:c.zoom+.2,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});
 }
 const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro==='*')return true;if(mboro)return D.parks[f.p].boro===mboro;
-  const q=map.project([ll[1],ll[0]]),c=map.getCanvas();return q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight};
+  const q=map.project([ll[1],ll[0]]),c=map.getCanvas();if(q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight)return true;
+  // Zoomed right in, a field's middle can sit off screen while its outline fills it: any visible part counts.
+  const b=fieldBox(fi);if(!b)return false;const v=map.getBounds();
+  return b[0]<=v.getEast()&&b[2]>=v.getWest()&&b[1]<=v.getNorth()&&b[3]>=v.getSouth()};
+// [west, south, east, north] of a field's outline, built once from geo.json.
+let BOX=null;
+function fieldBox(fi){if(!BOX){BOX=new Map();for(const ft of G.fields.features){let w=180,so=90,e=-180,n=-90;
+    const walk=a=>{if(typeof a[0]==='number'){w=Math.min(w,a[0]);e=Math.max(e,a[0]);so=Math.min(so,a[1]);n=Math.max(n,a[1])}else a.forEach(walk)};
+    walk(ft.geometry.coordinates);BOX.set(ft.properties.f,[w,so,e,n])}}return BOX.get(fi)}
+// When nothing is on screen, the field nearest the middle of it (within ~1.5 km), so the card is never empty.
+function nearestField(){const c=map.getCenter();let best=-1,bd=1e9;
+  D.fields.forEach((f,fi)=>{const ll=f.ll||D.parks[f.p].ll;if(!ll)return;const dx=(ll[1]-c.lng)*84,dy=(ll[0]-c.lat)*111;const d=dx*dx+dy*dy;if(d<bd){bd=d;best=fi}});
+  return bd<=2.25?best:-1}
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
   D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
   el.innerHTML=`<div><b class="f">${n.f}</b><small>Free</small></div><div><b class="h">${n.t}</b><small>Taken</small></div><div title="Dark or closed"><b class="x">${n.x}</b><small>Closed</small></div>`;
