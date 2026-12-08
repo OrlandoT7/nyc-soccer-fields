@@ -405,7 +405,11 @@ const lastPast=()=>PAST()[PAST().length-1];
 // slot, frozen as Parks published it. Seasons are added from Winter 2027 on.
 let pastSel=-1,pastQ='';
 function renderPast(){const el=$('#pastv');if(!el)return;const P=PAST();
-  const head=`<section class="hero"><h2 class="h1">Past seasons</h2><p class="note" style="max-width:60ch">Who held every field, week by week, in each finished NYC Parks season, from the permits Parks published. Each season is kept as it was when it ended.</p>`;
+  const head=`<section class="hero"><h2 class="h1">Past seasons</h2><p class="note" style="max-width:64ch">Who held every field, week by week, in each finished NYC Parks season: approved permits only, weekdays from 5 pm to close and weekends all day.</p>
+  <details class="note" style="max-width:64ch"><summary style="cursor:pointer">How this is recorded</summary>
+  <p>NYC Parks doesn't publish the past: its map only answers for today and the days ahead, and its permit list drops each day once it's over. So this site reads Parks' map for every field twice a day, at 5 am and 5:30 pm, weekends included, and writes down who holds each half hour.</p>
+  <p>Each half hour keeps the last answer Parks gave before it began, so it shows whoever held the permit at that time. Once the half hour starts nothing can change it, and a day is final once it's over. If a read fails, the answer before it stands.</p>
+  <p>Recorded from Parks' map since Wed 9 Dec 2026. Winter 2027's first days, Tue 1 – Tue 8 Dec, come from Parks' permit list as it stood the last time each park was read before that day.</p></details>`;
   if(!P.length){el.innerHTML=head+`<p class="edge note" style="margin-top:14px">Starts with Winter 2027. Once it ends on Wed 31 Mar 2027, it is recorded here.</p></section>`;return}
   if(pastSel<0||pastSel>=P.length)pastSel=P.length-1;const se=P[pastSel];
   const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],q=pastQ.trim().toLowerCase();
