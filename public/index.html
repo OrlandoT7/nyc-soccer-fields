@@ -374,7 +374,7 @@ function index(){
   const put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
   for(const [f,d,s,e] of D.free)put(byFD,f*1000+d,[s,e]);
   // Parks files closures and turf maintenance as permits; they close the field, nobody holds it.
-  const WORKS=new Set(D.types.map((t,i)=>/mainten|turf care|closure/i.test(t)?i:-1).filter(i=>i>=0));
+  const WORKS=new Set(D.types.map((t,i)=>/mainten|turf care|closure|construction/i.test(t)?i:-1).filter(i=>i>=0));
   worksFD=new Map();
   for(const h of D.held)put(WORKS.has(h[5])?worksFD:heldFD,h[0]*1000+h[1],h);
   // A full pitch and its A/B halves share ground: a booking on one blocks the other.
@@ -784,12 +784,15 @@ const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
 function freshBanner(){
   // scrapedAt is New York wall time without an offset; borrow generatedAt's, else read it as local.
   const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0];
-  const sc=new Date(/[+-]\d\d:\d\d$|Z$/.test(D.scrapedAt)?D.scrapedAt:D.scrapedAt+off);
+  const at=v=>new Date(/[+-]\d\d:\d\d$|Z$/.test(v)?v:v+off);
+  const sc=at(D.scrapedAt),sf=D.scrapedFrom?at(D.scrapedFrom):sc;
+  // A sweep can take two mornings (it resumes where a blocked one stopped): name both days.
+  const span=sf.toDateString()!==sc.toDateString();
   const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
   const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
   const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
-  const tip=`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
-  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
+  const tip=(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
+  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${span?`${esc(fmt(sf))} – `:''}${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
   if(m>D1-SEG)mt={d:clampD(todayIdx()+1),t:D0};else mt={d:clampD(todayIdx()),t:Math.max(D0,m)}}
