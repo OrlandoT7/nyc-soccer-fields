@@ -31,13 +31,13 @@ class Pending(unittest.TestCase):
             "5": {"in_season": True, "num_pending_permits": 2},
         }}
         self.assertEqual(sorted(pending.unissued(doc, frozenset({"footynyc"}))),
-                         [(2, 985107, False, ""), (4, 9, True, ""), (5, "", False, "")])
+                         [(2, 985107, False, "", "GoodRec"), (4, 9, True, "", "FootyNYC"), (5, "", False, "", "")])
 
     def test_home_blocks_carry_the_mark_and_request_number(self):
         a = ts(2026, 12, 12, 13, 0, -5)
         got = pending.blocks("B232-SOCCER-1", [(a, 900001, True), (a + 1800, 900001, True), (a + 3600, 5, False)])
-        self.assertEqual(sorted(got, key=str), sorted([["B232-SOCCER-1", "2026-12-12", 780, 840, 1, 900001, ""],
-                                                       ["B232-SOCCER-1", "2026-12-12", 840, 870, 0, 5, ""]], key=str))
+        self.assertEqual(sorted(got, key=str), sorted([["B232-SOCCER-1", "2026-12-12", 780, 840, 1, 900001, "", ""],
+                                                       ["B232-SOCCER-1", "2026-12-12", 840, 870, 0, 5, "", ""]], key=str))
 
     def test_saved_file_keeps_marked_rows_and_home_through(self):
         import tempfile
@@ -53,8 +53,10 @@ class Pending(unittest.TestCase):
 
     def test_half_hours_merge_into_new_york_blocks(self):
         a = ts(2026, 12, 16, 19, 30, -5)          # Wed 16 Dec 7:30 PM EST
-        got = pending.blocks("M038-SOCCER-1", [(a, 985107), (a + 1800, 985107), (a + 3600, 985107)])
-        self.assertEqual(got, [["M038-SOCCER-1", "2026-12-16", 1170, 1260, 0, 985107, ""]])
+        got = pending.blocks("M038-SOCCER-1", [(a, 985107, False, "A", "Just Play Apps Inc. (GoodRec)"),
+                                               (a + 1800, 985107, False, "A", "Just Play Apps Inc. (GoodRec)"),
+                                               (a + 3600, 985107, False, "A", "Just Play Apps Inc. (GoodRec)")])
+        self.assertEqual(got, [["M038-SOCCER-1", "2026-12-16", 1170, 1260, 0, 985107, "A", "Just Play Apps Inc. (GoodRec)"]])
 
     def test_restart_mid_read_resumes_after_the_last_saved_week(self):
         import tempfile

@@ -2,7 +2,7 @@
 
 Parks publishes no past. Its map answers for today and the days ahead, never a day gone, and its permit download
 drops a day once it has gone, so a finished season has to be written down while it is still
-ahead. Every pending read (pending.py, 05:00 and 17:30 New York, weekends too) already asks the
+ahead. Every pending read (pending.py, 05:00, 14:00 and 19:00 New York, weekends too) already asks the
 map for every field, week by week, nearest week first. This module keeps, for each field and
 date, the approved (issued) permits from the latest of those answers that came **before the
 half hour began**, so each slot holds whoever held the field at that time. The window:
@@ -153,8 +153,9 @@ def save(data_dir, rec):
 
 def summary(rec, fields, today=None):
     """Per season: days recorded, days over (final), how many of those hold every field, and the
-    longest a final day's window waited on its last answer from before it opened (about 12 h when
-    the 05:00 read lands; more means reads failed and an older answer stood). For /status: the
+    longest a final day's window waited on its last answer from before it opened (about 3 h on a
+    weekday, from the 14:00 read, and 5 h on a weekend, from the previous 19:00; much more means
+    reads failed and an older answer stood). For /status: the
     check that the record is being written."""
     now = pending.ny_now() if today is None else today
     out = {}

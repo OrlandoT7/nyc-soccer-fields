@@ -418,7 +418,7 @@ let pastSel=-1,pastQ='';
 function renderPast(){const el=$('#pastv');if(!el)return;const P=PAST();
   const head=`<section class="hero"><h2 class="h1">Past seasons</h2><p class="note" style="max-width:64ch">Who held every field, week by week, in each finished NYC Parks season: approved permits only, weekdays from 5 pm to close and weekends all day.</p>
   <details class="note" style="max-width:64ch"><summary style="cursor:pointer">How this is recorded</summary>
-  <p>NYC Parks doesn't publish the past: its map only answers for today and the days ahead, and its permit list drops each day once it's over. So this site reads Parks' map for every field twice a day, at 5 am and 5:30 pm, weekends included, and writes down who holds each half hour.</p>
+  <p>NYC Parks doesn't publish the past: its map only answers for today and the days ahead, and its permit list drops each day once it's over. So this site reads Parks' map for every field three times a day, at 5 am, 2 pm and 7 pm, weekends included, and writes down who holds each half hour.</p>
   <p>Each half hour keeps the last answer Parks gave before it began, so it shows whoever held the permit at that time. Once the half hour starts nothing can change it, and a day is final once it's over. If a read fails, the answer before it stands.</p>
   <p>Recorded from Parks' map since Wed 9 Dec 2026. Winter 2027's first days, Tue 1 – Tue 8 Dec, come from Parks' permit list as it stood the last time each park was read before that day.</p></details>`;
   if(!P.length){el.innerHTML=head+`<p class="edge note" style="margin-top:14px">Starts with Winter 2027. Once it ends on Wed 31 Mar 2027, it is recorded here.</p></section>`;return}
@@ -839,7 +839,7 @@ function detailHTML(){
     let tx='';
     if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
     else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
-    else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request${q[5]?` #${q[5]}`:''}</b>${ktag(q[4])} <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
+    else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request${q[5]?` #${q[5]}`:''}</b>${q[6]?` · ${esc(q[6])}`:''}${ktag(q[4])} <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
     else if(x.st==='d')tx=`Dark from ${tm(x.dk)} (unlit)`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
@@ -927,7 +927,7 @@ function statusHTML(fi){
   else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))}${ktag(hkind(h))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
   else if(s==='p'){const o=oursAt(x,t1);a=`${ORG} pending at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()} · not issued yet`:'Not issued yet'}
   else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
-  else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request${q&&q[5]?` #${q[5]}`:''} at ${at}`;b=`Not issued yet${q?ktag(q[4]):''}${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
+  else if(s==='q'){const q=(x.pend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request${q&&q[5]?` #${q[5]}`:''} at ${at}`;b=`${q&&q[6]?`${esc(q[6])} · `:''}Not issued yet${q?ktag(q[4]):''}${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
   else if(s==='d'){a=`Dark at ${at}`;b=`Unlit: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.works||[]).find(h=>h[2]<=t1&&h[3]>t1)||(dayOf(fi,mt.d).works||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
     b=(w?`${esc(D.orgs[w[4]])} <span class="note">· Closed for works</span><br>`:'')+(k>0?`Free from ${tm(D0+k*SEG).toLowerCase()}`:'No free time later this day')}
@@ -944,7 +944,7 @@ function weekHTML(fi){
   const lo=Math.max(mon,0),hi=Math.min(mon+6,last());
   return `<div class="wnav cardwk" style="margin-top:14px"><button class="lnk" data-mw="-7" aria-label="Previous week"${mon<=0?' disabled':''}>‹</button>
     <span>${fmt(dateOf(lo))} – ${fmt(dateOf(hi))}</span><button class="lnk" data-mw="7" aria-label="Next week"${mon+7>last()?' disabled':''}>›</button></div><div class="wk7">${rows}</div>
-  ${D.pendingDoc?(q=>`<p class="pqline"><i></i><b>${reqs(q.n)}</b> <span class="note">this week${q.nums.length?` · ${q.nums.slice(0,6).map(n=>'#'+n).join(', ')}${q.nums.length>6?'…':''}`:''}</span></p>`)(pendCount([fi],lo,hi)):''}
+  ${D.pendingDoc?(q=>`<p class="pqline"><i></i><b>${reqs(q.n)}</b> <span class="note">this week${q.nums.length?` · ${q.nums.slice(0,6).map(esc).join(', ')}${q.nums.length>6?'…':''}`:''}</span></p>`)(pendCount([fi],lo,hi)):''}
   <div class="ticks" style="margin-left:calc(2.6em + 8px)">${[[480,'8 am'],[900,'3 pm'],[1320,'10 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div>`;
 }
 // Who holds the field: hours per holder this week, or from this date to the end of its season.
@@ -1009,7 +1009,8 @@ const whoEmpty=()=>mwho==='week'?'No permits this week.':mwho==='season'?'No per
 // fields over these days, and on how many fields. Footy's own are counted apart, as Footy pending.
 function pendCount(fis,lo,hi){const want=fis instanceof Set?fis:new Set(fis),rq=new Set(),on=new Set();
   for(const q of D.pending)if(q[1]>=lo&&q[1]<=hi&&want.has(q[0])){rq.add(q[5]||`${q[0]}:${q[1]}:${q[2]}`);on.add(q[0])}
-  return {n:rq.size,fields:on.size,nums:[...rq].filter(x=>typeof x==='number'||/^\d+$/.test(x))}}
+  const who=new Map();for(const q of D.pending)if(q[6]&&rq.has(q[5]))who.set(q[5],q[6]);
+  return {n:rq.size,fields:on.size,nums:[...rq].filter(x=>typeof x==='number'||/^\d+$/.test(x)).map(x=>who.has(x)?`#${x} ${who.get(x)}`:`#${x}`)}}
 const reqs=n=>`${n} pending request${n===1?'':'s'}`;
 function areaHolders(){
   const [lo,hi]=whoRange(),key=[lo,hi,mpri,mlit,mboro,mboro?'':map.getBounds().toArray().flat().map(v=>v.toFixed(3))].join('|');
@@ -1483,8 +1484,8 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
     const day=dt=>Math.round((Date.parse(dt+'T00:00:00Z')-d0)/864e5),mine=[];const last=day(D.rangeEnd);
     // Parks names no holder on a request still Submitted, only its number: known numbers are ours.
     const st=new Map(D.ours.map(o=>[String(o[5]),o[4]])),ht=D.pendingDoc.homeThrough;
-    for(const [sy,dt,s,e,h,rq,k] of D.pendingDoc.slots){const fi=bySys.get(sy),d=day(dt);if(fi===undefined||d<0||d>last)continue;
-      if(ORG&&ht&&(h||st.has(String(rq))))mine.push([fi,d,s,e,rq]);else D.pending.push([fi,d,s,e,k||'',rq||''])}
+    for(const [sy,dt,s,e,h,rq,k,hn] of D.pendingDoc.slots){const fi=bySys.get(sy),d=day(dt);if(fi===undefined||d<0||d>last)continue;
+      if(ORG&&ht&&(h||st.has(String(rq))))mine.push([fi,d,s,e,rq]);else D.pending.push([fi,d,s,e,k||'',rq||'',hn||''])}
     // Parks' map type of each issued booking (youth, adult, construction, an event): the
     // issued-permit download does not say, the map does.
     D.kinds=[];for(const [sy,dt,s,e,k] of D.pendingDoc.kinds||[]){const fi=bySys.get(sy),d=day(dt);if(fi!==undefined&&d>=0&&d<=last)D.kinds.push([fi,d,s,e,k])}

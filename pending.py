@@ -14,15 +14,16 @@ runs it on a timer (PENDING_TIMES, New York time) for every field in planner.jso
 Parks map id (`sys`), for every week planner.json covers, and writes pending.json beside it:
 
     {"generatedAt": ..., "homeThrough": "YYYY-MM-DD", "coverageThrough": "YYYY-MM-DD",
-     "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute, home, requestNumber, kind], ...],
+     "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute, home, requestNumber, kind, holder], ...],
      "kinds": [[sys, "YYYY-MM-DD", startMinute, endMinute, kind], ...]}
 
 `kind` is Parks' map permit type: "Y" Sport - Youth, "A" Sport - Adult, "C" Construction, any
 other type as Parks spells it. `kinds` holds it for issued permits, which the issued-permit
 download does not say, so the page can tell youth, adult and event bookings apart.
 
-No holder names are kept: the page shows these as "Pending request" and counts them in no group's
-hours. `home` is 1 when the holder is the home organisation (HOME_HOLDERS), so the page shows the
+`holder` is the requester as Parks' map names it, "" where it names none (Orlando, 2026-12-08: show
+who a request is from when Parks says). The page shows these as pending requests and counts them in
+no group's hours. `home` is 1 when the holder is the home organisation (HOME_HOLDERS), so the page shows the
 home organisation's pending requests from Parks' public map, the same source as everyone else's.
 Parks names no holder on a request still "Submitted", only its number: the page recognises the
 home organisation's own by number, from its list of requests. `homeThrough` is the last date read
@@ -30,7 +31,7 @@ since slots carry these two fields; past it the page falls back to its own list 
 A run that Parks refuses three times in a row stops and keeps the previous pending.json.
 
 Environment
-  PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,17:30); "off" disables
+  PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,14:00,19:00); "off" disables
   PENDING_DELAY     seconds between requests (default 0.5)
   HOME_HOLDERS      comma-separated holder names of the home organisation, as Parks' map spells
                     them ("Our Club"): their slots are marked as the home organisation's
@@ -131,34 +132,38 @@ def kind_blocks(sysid, half_hours):
 
 
 def unissued(doc, home=frozenset()):
-    """[(start_unix, permit_number, is_home)] for in-season half hours held by a permit not yet
-    issued. `is_home`: the holder is one of `home` (lower-cased names)."""
+    """[(start_unix, permit_number, is_home, kind, holder)] for in-season half hours held by a permit
+    not yet issued. `is_home`: the holder is one of `home` (lower-cased names); `holder` as Parks
+    spells it, spaces tidied, "" when Parks names nobody."""
     out = []
     for ts, v in (doc.get("availability") or {}).items():
         if not isinstance(v, dict) or not v.get("in_season") or v.get("is_issued") is True:
             continue
-        mine = (v.get("permit_holder") or "").strip().lower() in home
-        out.append((int(ts), v.get("permit_number") or "", mine, kind_code(v.get("permit_type"))))
+        who = " ".join(str(v.get("permit_holder") or "").split())
+        mine = who.lower() in home
+        out.append((int(ts), v.get("permit_number") or "", mine, kind_code(v.get("permit_type")), who))
     return out
 
 
 def blocks(sysid, half_hours):
     """Merge consecutive half hours of one permit into [sys, date, startMinute, endMinute]."""
     rows, cur = [], None
-    hh = [(x[0], x[1], x[2] if len(x) > 2 else False, x[3] if len(x) > 3 else "") for x in half_hours]
-    for ts, num, mine, kind in sorted(set(hh), key=lambda x: (str(x[1]), x[0])):
+    hh = [(x[0], x[1], x[2] if len(x) > 2 else False, x[3] if len(x) > 3 else "", x[4] if len(x) > 4 else "")
+          for x in half_hours]
+    for ts, num, mine, kind, who in sorted(set(hh), key=lambda x: (str(x[1]), x[0])):
         if cur and cur[2] == ts and cur[3] == num:
             cur[2] = ts + SLOT
+            cur[6] = cur[6] or who
         else:
             cur and rows.append(cur)
-            cur = [ts, ts, ts + SLOT, num, mine, kind]
+            cur = [ts, ts, ts + SLOT, num, mine, kind, who]
     cur and rows.append(cur)
     out = []
-    for a, _, b, num, mine, kind in rows:
+    for a, _, b, num, mine, kind, who in rows:
         s, e = ny(a), ny(b)
         end = 1440 if e.date() != s.date() else e.hour * 60 + e.minute
         row = [sysid, s.date().isoformat(), s.hour * 60 + s.minute, end]
-        out.append(row + [1 if mine else 0, num, kind])
+        out.append(row + [1 if mine else 0, num, kind, who])
     return out
 
 
@@ -426,7 +431,7 @@ def next_run(now, times):
 
 
 def start_timer(data_dir, log=print):
-    spec = os.environ.get("PENDING_TIMES", "05:00,17:30").strip()
+    spec = os.environ.get("PENDING_TIMES", "05:00,14:00,19:00").strip()
     if spec.lower() in ("off", "0", "no", ""):
         log("pending: timer off")
         return
