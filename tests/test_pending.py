@@ -83,6 +83,26 @@ class Pending(unittest.TestCase):
         finally:
             pending.targets, pending.fetch = saved
 
+    def test_a_failed_request_is_retried_and_types_are_saved(self):
+        import tempfile
+        from datetime import date
+        a = ts(2026, 12, 9, 19, 0, -5)
+        body = json.dumps({"availability": {str(a): {"in_season": True, "is_issued": True, "permit_number": 1,
+                                                     "permit_type": "Sport - Youth"}}})
+        calls = []
+        saved = (pending.targets, pending.fetch)
+        pending.targets = lambda d: (["S"], [date(2026, 12, 8)])
+        pending.fetch = lambda sysid, w, timeout=30: (calls.append(w) or (500, "") if len(calls) < 1 else (200, body))
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.collect(d, delay=0, log=lambda *a: None)
+                self.assertTrue(st["ok"], st)
+                self.assertEqual(st["failureKinds"], {"server_error 500": 1})
+                with open(d + "/pending.json") as f:
+                    self.assertEqual(json.load(f)["kinds"], [["S", "2026-12-09", 1140, 1170, "Y"]])
+        finally:
+            pending.targets, pending.fetch = saved
+
     def test_issued_permits_keep_their_youth_adult_type(self):
         a = ts(2026, 12, 16, 19, 0, -5)
         doc = {"availability": {

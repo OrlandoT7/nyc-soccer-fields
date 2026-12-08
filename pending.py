@@ -275,7 +275,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         old, old_home = _read_slots(data_dir) if save else ([], "")
         old_cover = _covered(data_dir) if save else ""
         old_kinds = _read_kinds(data_dir) if save else []
-        kinds = []
+        ptypes = []
         # A deploy or restart mid-read carries on from the week after the last one saved: the
         # weeks before it were read by this same read, so they are kept as they are.
         done_weeks = 0
@@ -284,7 +284,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             done_weeks = sum(1 for w in weeks if w.isoformat() <= resume)
             weeks = [w for w in weeks if w.isoformat() > resume]
             slots.extend(x for x in old if x[1] <= resume)
-            kinds.extend(x for x in old_kinds if x[1] <= resume)
+            ptypes.extend(x for x in old_kinds if x[1] <= resume)
             st["resumedAfter"] = resume
             log(f"pending: resuming after {resume}, {len(weeks)} weeks to go")
         PROGRESS.clear()
@@ -303,7 +303,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 S["refused"] = 0
                 doc = json.loads(body)
                 slots.extend(blocks(sysid, unissued(doc, home)))
-                kinds.extend(kind_blocks(sysid, issued_kinds(doc)))
+                ptypes.extend(kind_blocks(sysid, issued_kinds(doc)))
             else:
                 key = f"{verdict} {status}"
                 kinds[key] = kinds.get(key, 0) + 1
@@ -333,7 +333,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 through = (w + timedelta(days=6)).isoformat()
                 keep = [x for x in old if x[1] > through]
                 kkeep = [x for x in old_kinds if x[1] > through]
-                _write(data_dir, sorted(slots + keep, key=str), kinds=sorted(kinds + kkeep, key=str), partial=through,
+                _write(data_dir, sorted(slots + keep, key=str), kinds=sorted(ptypes + kkeep, key=str), partial=through,
                        home_through=max(through, old_home), coverage=max(through, old_cover))
         todo, retry = retry, []
         if todo:
@@ -351,7 +351,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             st["lastFailure"] = last_bad
         if save:
             last = (weeks[-1] + timedelta(days=6)).isoformat()
-            _write(data_dir, sorted(slots, key=str), home_through=last, coverage=last, kinds=sorted(kinds, key=str))
+            _write(data_dir, sorted(slots, key=str), home_through=last, coverage=last, kinds=sorted(ptypes, key=str))
         else:
             st["sample"] = sorted(slots, key=str)[:10]
         log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "
