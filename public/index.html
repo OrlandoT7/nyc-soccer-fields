@@ -904,7 +904,8 @@ function mapFromSearch(){
   while(d<=hi&&dateOf(d).getDay()!==state.day)d++;
   mt={d:d>hi?clampD(todayIdx()):d,t:Math.max(D0,Math.min(D1-SEG,state.s))};
 }
-const monday=d=>d-(dateOf(d).getDay()+6)%7;
+// Weeks run Sunday to Saturday, as on Parks' map.
+const wkStart=d=>d-dateOf(d).getDay();
 function statusHTML(fi){
   const x=dayAt(fi,mt.d);
   if(!x)return `<div class="stat note">No Parks data for ${fmt(dateOf(mt.d))}. It runs ${fmt(dateOf(0))} to ${fmt(dateOf(last()))}.</div>`;
@@ -924,7 +925,7 @@ function statusHTML(fi){
   return `<div class="stat"><div class="sa"><i class="dot" style="background:${MCOL[s]}"></i><span class="${s}">${a}</span></div><div>${b}</div></div>`;
 }
 function weekHTML(fi){
-  const mon=monday(mt.d),pos=t=>(t-D0)/(D1-D0)*100;let rows='';
+  const mon=wkStart(mt.d),pos=t=>(t-D0)/(D1-D0)*100;let rows='';
   for(let i=0;i<7;i++){
     const d=mon+i,x=dayAt(fi,d),on=d===mt.d;
     const title=x?runsText(x.segs,q=>{const h=heldAt(x,D0+q*SEG+1);return h?D.orgs[h[4]]:''}):'No data';
@@ -966,7 +967,7 @@ let mhold=null,mmore=false,AREA=null,mpri=false,mlit=false,mcolor='avail';
 const BUSY=[[.25,'#3b4f86','Under 25%'],[.5,'#3b82f6','25% to 50%'],[.75,'#f59e0b','50% to 75%'],[2,'#f43f5e','75% or more']];
 const WHO_FREE='#1f3b33';
 let BUSYC=null;
-function busyShare(fi){const mon=monday(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={mon,m:new Map()};
+function busyShare(fi){const mon=wkStart(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={mon,m:new Map()};
   if(BUSYC.m.has(fi))return BUSYC.m.get(fi);let op=0,pm=0;
   for(let d=mon;d<mon+7;d++){const x=dayAt(fi,d);if(!x)continue;for(const c of x.segs){if(c==='h'||c==='o'){op++;pm++}else if(c==='f'||c==='q')op++}}
   const v=op?pm/op:-1;BUSYC.m.set(fi,v);return v}
@@ -986,7 +987,7 @@ const UNLISTED=new Set(['NYC Parks and Recreation']),listed=n=>!UNLISTED.has(n);
 // This week, the rest of the season the picked date is in, or the whole season after it.
 // Next season holds only what Parks has issued so far, and only as far as Parks publishes.
 function whoRange(){let lo,hi;const ci=D.seasons.findIndex(s=>dayIdx(parseD(s.start))<=mt.d&&dayIdx(parseD(s.end))>=mt.d);
-  if(mwho==='week'){lo=monday(mt.d);hi=lo+6}
+  if(mwho==='week'){lo=wkStart(mt.d);hi=lo+6}
   else if(mwho==='next'){const n=D.seasons[ci+1];if(!n)return [1,0];lo=dayIdx(parseD(n.start));hi=dayIdx(parseD(n.end))}
   else{lo=mt.d;hi=ci>=0?dayIdx(parseD(D.seasons[ci].end)):last()}
   return [Math.max(0,lo),Math.min(last(),hi)]}
@@ -1173,7 +1174,7 @@ function areaName(){
   return !n.length?'No fields here':`${n.length===5?'NYC':n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`} ${mw()}fields`;
 }
 function mapPanelHTML(){
-  const dt=dateOf(mt.d),mon=monday(mt.d);
+  const dt=dateOf(mt.d),mon=wkStart(mt.d);
   const days=[...Array(7)].map((_,i)=>{const d=mon+i,x=dateOf(d);return `<button data-md="${d}" aria-pressed="${d===mt.d}"${d<0||d>last()?' disabled':''}>${DAYS[x.getDay()].slice(0,2)}<b>${x.getDate()}</b></button>`}).join('');
   const pos=m=>(m-D0)/(D1-SEG-D0)*100;
   return `<section class="pcard"><div class="eyebrow">${DAYL[dt.getDay()]} ${dt.getDate()} ${MONL[dt.getMonth()]}</div>
@@ -1312,6 +1313,9 @@ async function openMap(){
       if(CFG.cityTiles)map.setLight({anchor:'map',position:[1.4,300,40],color:'#ffffff',intensity:.45});
       const tall=['==',['get','k'],1];
       map.addLayer({id:'fields',type:'fill-extrusion',source:'fields',minzoom:13,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['case',tall,60,6],15,['case',tall,22,2],17,['case',tall,12,1]],'fill-extrusion-base':0,'fill-extrusion-opacity':.95}});
+      // Every soccer field's edge on top, so a field split in halves (De Witt Clinton's Soccer-01A and
+      // 01B inside Soccer-01) shows its dividing lines instead of one block.
+      map.addLayer({id:'fieldedge',type:'line',source:'fields',minzoom:14,paint:{'line-color':'#e2e8f0','line-opacity':.55,'line-width':1}});
       // Priority fields: a gold edge on the outline (the points get a gold ring).
       // Other Parks fields (softball, baseball...) on the same ground: outline only, nothing to click,
       // drawn over the raised soccer fields so a shared diamond shows through.
