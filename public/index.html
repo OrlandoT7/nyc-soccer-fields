@@ -1032,8 +1032,11 @@ const bullet=r=>`<i class="rb${'NQRW'.includes(r)&&r.length===1?' dk':''}" style
 function transitHTML(p,big){
   if(!p.sub)return '';   // no transit data in this build
   const sub=(p.sub||[]).slice(0,big?3:2).map(([n,r,m])=>`<span class="ts">${r.split(' ').map(bullet).join('')}<span>${esc(n)}</span><span class="note">${m} min</span></span>`).join('');
-  const bus=(p.bus||[]).length?`<span class="ts"><i class="bb">Bus</i><span>${p.bus.map(esc).join(', ')}</span></span>`:'';
-  return `<div class="tr">${sub||'<span class="ts note">No subway within a 15-minute walk</span>'}${bus}</div>`;
+  // Only stops within a short walk are sent (the builder's planner_transit.py), so say when there is none.
+  const W=D.transitWalk||{sub:15,bus:5};
+  const bus=(p.bus||[]).length?`<span class="ts"><i class="bb">Bus</i><span>${p.bus.map(esc).join(', ')}</span></span>`
+    :`<span class="ts note">No bus within a ${W.bus}-minute walk</span>`;
+  return `<div class="tr">${sub||`<span class="ts note">No subway within a ${W.sub}-minute walk</span>`}${bus}</div>`;
 }
 // Borough names over the map at city zoom. HTML markers, so no map font is needed.
 const BOROPT={M:[-73.968,40.785],X:[-73.866,40.846],B:[-73.947,40.646],Q:[-73.80,40.715],R:[-74.152,40.581]};
