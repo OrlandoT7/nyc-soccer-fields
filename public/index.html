@@ -365,10 +365,11 @@ const klab=k=>k?(KLAB[k]||k):'';
 const kgroup=k=>!k?'':k==='Y'||k==='A'?k:k==='C'?'C':'E';
 function hkind(h){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);return k&&k[4]?k[4]:(h[7]||HKIND.get(h[4])||(D.orgKinds||[])[h[4]]||'')}
 const ktag=k=>k?` <span class="kt kt${kgroup(k)}">${esc(klab(k))}</span>`:'';
-// Holder groups, as the holders cards and the Who has it map show them. A holder's group comes
-// from its name and Parks' youth/adult type. People renting a field are one row, names withheld.
+// Holder groups, as the holders cards and the Who has it map show them. Youth or adult comes only
+// from Parks (its map's permit type, else the "- Youth" / "- Adult" its event names end in); the
+// name decides only the plain cases: a school, NYC Parks, a league, "Youth" in it. Else Other.
 const GRP=[['youth','Youth clubs','#38bdf8'],['school','Schools and colleges','#2dd4bf'],['league','Adult leagues','#fde68a'],['club','Adult clubs','#fb923c'],
-  ['company','Company teams','#a3e635'],['person','Individuals','#f472b6'],['event','Events and tournaments','#e879f9'],
+  ['company','Company teams','#a3e635'],['event','Events and tournaments','#e879f9'],
   ['parks','NYC Parks','#d6d3d1'],['other','Other','#64748b'],['hidden','Holder not published','#e5484d']];
 const GNAME=Object.fromEntries(GRP.map(g=>[g[0],g[1]])),GCOL=Object.fromEntries(GRP.map(g=>[g[0],g[2]]));
 const GRX={hidden:/^holder not published$/i,parks:/^(nyc parks|city parks foundation|manhattan recreation|summer on the hudson)/i,
@@ -378,24 +379,21 @@ const GRX={hidden:/^holder not published$/i,parks:/^(nyc parks|city parks founda
   league:/league|\bliga\b|volo|zogsports|pickup|co-?ed|goodrec|\brec\b|recreational|footy|weekend soccer|sunday|wednesday|saturday/i,
   company:/\b(games|media|customs|bank|capital|partners|technologies)\b/i,
   club:/\bf\.c\.|\b(fc|sc|club|united|athletic|football|futbol|soccer|rugby|lacrosse|ultimate|flag)\b/i,
-  person:/^[A-Z][a-z][A-Za-z'’-]+( [A-Z]\.)?( [A-Z][a-z][A-Za-z'’-]+){1,2}$/,
   org:/\b(sports?|team|foundation|association|athletes|masters|mission|street|settlement|crusaders|brooklyn|queens|bronx|manhattan|staten|harlem|astoria|park|church|congregation|center|inc|llc|corp|group|society|council|nyc|ny|york|city|global|international|stars)\b/i};
 function groupOfName(n,k){n=(n||'').trim();const g=kgroup(k);
   if(GRX.hidden.test(n))return 'hidden';if(GRX.parks.test(n))return 'parks';
   if(GRX.school.test(n)&&!GRX.notschool.test(n))return 'school';
   if(GRX.event.test(n)||g==='E')return 'event';
-  if(GRX.person.test(n)&&g!=='Y'&&!GRX.org.test(n)&&!GRX.youth.test(n)&&!GRX.league.test(n)&&!GRX.club.test(n)&&!GRX.company.test(n))return 'person';
   if(g==='Y'||GRX.youth.test(n))return 'youth';
   if(GRX.league.test(n))return 'league';
   if(GRX.company.test(n))return 'company';
-  if(g==='A'||GRX.club.test(n))return 'club';
+  if(g==='A')return 'club';
   return 'other'}
 const GOF=new Map();
-// Group of a holder key: an org index, -1 the home organisation, -2 every individual.
-function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,'A');if(o===-2)return 'person';
+// Group of a holder key: an org index, or -1 the home organisation.
+function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,'A');
   if(!GOF.has(o))GOF.set(o,groupOfName(D.orgs[o],HKIND.get(o)||(D.orgKinds||[])[o]||''));return GOF.get(o)}
-const isPerson=o=>o>=0&&gOf(o)==='person';
-const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:o===-2?'Individuals <span class="note">(names withheld)</span>':esc(D.orgs[o])+ktag(HKIND.get(o)||(D.orgKinds||[])[o]);
+const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])+(gOf(o)==='hidden'?'':ktag(HKIND.get(o)||(D.orgKinds||[])[o]));
 const holderCol=o=>o===-1?COL.o:GCOL[gOf(o)];
 function groupsHTML(list,tot,hr){const g=new Map();for(const [o,v] of list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}
   return GRP.filter(([k])=>g.get(k)).map(([k,n,c])=>`<div class="gl"><i style="background:${c}"></i><span>${n}</span><span class="note">${hr(g.get(k))}</span><span class="note pc">${g.get(k)/tot<.005?'<1':Math.round(g.get(k)/tot*100)}%</span></div>`).join('')}
@@ -414,7 +412,7 @@ function renderPast(){const el=$('#pastv');if(!el)return;const P=PAST();
   const byF=new Map();for(const r of se.rows){if(!byF.has(r[0]))byF.set(r[0],[]);byF.get(r[0]).push(r)}
   const fis=[...byF.keys()].filter(fi=>{const f=D.fields[fi],p=D.parks[f.p];return !q||`${p.name} ${f.id} ${BORO[p.boro]||''}`.toLowerCase().includes(q)})
     .sort((a,b)=>D.parks[D.fields[a].p].name.localeCompare(D.parks[D.fields[b].p].name)||D.fields[a].id.localeCompare(D.fields[b].id));
-  const who=r=>r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>`:isPerson(r[4])?'Individual <span class="note">(name withheld)</span>':esc(D.orgs[r[4]])+ktag(HKIND.get(r[4])||(D.orgKinds||[])[r[4]]);
+  const who=r=>r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>`:esc(D.orgs[r[4]])+ktag(HKIND.get(r[4])||(D.orgKinds||[])[r[4]]);
   const card=fi=>{const f=D.fields[fi],rows=byF.get(fi).slice().sort((a,b)=>a[1]-b[1]||a[2]-b[2]);
     return `<article class="frow" style="cursor:default"><div><b>${esc(D.parks[f.p].name)} · ${esc(f.id)}</b></div>${rows.map(r=>`<div class="pr"><span class="tmr2">${WD[r[1]]} ${tm(r[2]).toLowerCase()}–${tm(r[3]).toLowerCase()}</span><span>${who(r)}</span><span class="note">${r[5]} wk</span></div>`).join('')}</article>`};
   el.innerHTML=head+`<div class="row" style="margin-top:12px"><div class="tg">${P.map((x,i)=>`<button data-pse="${i}" aria-pressed="${i===pastSel}">${esc(x.name)}</button>`).join('')}</div></div>
@@ -931,7 +929,7 @@ function holdersHTML(fi){
   const hrs=new Map();let tot=0;
   const add=(k,m,mine)=>{const v=hrs.get(k)||{m:0,mine};v.m+=m;hrs.set(k,v);tot+=m};
   for(let d=Math.max(0,lo);d<=Math.min(last(),hi);d++){const x=dayAt(fi,d);if(!x)continue;
-    for(const h of x.allHeld){const o=h[6]?-1:isPerson(h[4])?-2:h[4];add(o,h[3]-h[2],!!h[6])}
+    for(const h of x.allHeld){const o=h[6]?-1:h[4];add(o,h[3]-h[2],!!h[6])}
     for(const o of x.allOurs)if(D.statuses[o[4]]!=='Approved')add(ORG+' request · '+D.statuses[o[4]],o[3]-o[2],true)}
   const list=[...hrs].filter(([n])=>typeof n==='string'||n<0||listed(D.orgs[n])).sort((a,b)=>b[1].m-a[1].m);
   const cols=list.map(([n])=>typeof n==='string'?COL.p:holderCol(n));
@@ -963,7 +961,7 @@ function busyShare(fi){const mon=monday(mt.d);if(!BUSYC||BUSYC.mon!==mon)BUSYC={
 function whoCols(){const A=mapOK?areaHolders():null,m=new Map();if(A)A.list.forEach(([o],i)=>m.set(o,A.cols[i]));return m}
 function whoColor(fi,s,wc){if(s==='q')return GCOL.hidden;if(s==='q')return MCOL.q;if(s==='p')return MCOL.p;if(s==='f')return WHO_FREE;if(s!=='h'&&s!=='o')return MCOL[s];
   const x=dayAt(fi,mt.d),h=x&&x.allHeld.find(h=>h[0]===fi&&h[2]<=mt.t&&h[3]>mt.t);
-  if(!h)return MCOL.o;const o=h[6]?-1:isPerson(h[4])?-2:h[4];return wc.get(o)||holderCol(o)}
+  if(!h)return MCOL.o;const o=h[6]?-1:h[4];return wc.get(o)||holderCol(o)}
 function legendHTML(){const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   if(mcolor==='busy')return `<div class="lg">${BUSY.map(([,c,t])=>sw(c,t)).join('')}</div>`;
   if(mcolor==='who')return `<div class="lg">${HAS?sw(COL.o,esc(ORG))+sw(MCOL.p,ORG+' pending'):''}${GRP.filter(([k])=>k!=='hidden').map(([,n,c])=>sw(c,n)).join('')}${sw(MCOL.x,'Closed for works')}${sw(GCOL.hidden,'Holder not published')}${sw(WHO_FREE,'No permit')}</div>`;
@@ -994,7 +992,7 @@ function areaHolders(){
     for(let d=lo;d<=hi;d++){const x=dayAt(fi,d);if(!x)continue;
       // Every permit the builder flagged as the home organisation's (h[6]) is one line, key -1,
       // however many names Parks files it under.
-      for(const h of x.allHeld){if(h[0]!==fi)continue;const o=h[6]?-1:isPerson(h[4])?-2:h[4],m=h[3]-h[2],v=hrs.get(o)||{m:0,mine:!!h[6]};v.m+=m;hrs.set(o,v);tot+=m;
+      for(const h of x.allHeld){if(h[0]!==fi)continue;const o=h[6]?-1:h[4],m=h[3]-h[2],v=hrs.get(o)||{m:0,mine:!!h[6]};v.m+=m;hrs.set(o,v);tot+=m;
         if(!fieldsOf.has(o))fieldsOf.set(o,new Set());fieldsOf.get(o).add(fi)}
       for(const w of x.allWorks)if(w[0]===fi)works+=w[3]-w[2];
       // A request Parks has already issued is approved time, not pending.
