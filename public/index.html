@@ -109,7 +109,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:10px;font-size:14px}
 .line .st{font-weight:500}
 .line .then{color:var(--mute);font-size:12.5px}
-.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}
+.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#fbbf24}
 .bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
 .bl{font-size:11.5px;color:var(--mute);white-space:nowrap}
 .day{position:relative;height:8px;border-radius:4px}
@@ -285,7 +285,7 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 .hpill{color:#047857}
 .frow:hover,.hlb:hover{background:#0f172a06}.lnk:hover{background:#0f172a0d}.hlb.on{background:#0f172a0a;outline-color:#0f172a24}
 .dlc.soon .dls b,.tag.pe,.fyl .st.p,.fyx b.pe,.wd.p,.ftl b.pe{color:#b45309}
-.f{color:#047857}.h{color:#dc2626}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}
+.f{color:#047857}.h{color:#dc2626}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#b45309}
 .cnt b.h,.stat .sa .h{color:#e11d48}.cnt b.x{color:#64748b}.stat .sa .x,.stat .sa .d{color:#4338ca}
 .fn2{color:#0f172a}
 .slot{border-color:#0f172a}.tick{background:#0f172a}
@@ -827,9 +827,9 @@ function areaCardHTML(){
   if(!A.tot)return head+`<p class="note" style="margin:8px 0 0">${whoEmpty()}</p>`;
   const top=A.list[0][1].m,shown=mmore?A.list:A.list.slice(0,8),T=A.list.slice(0,10),rest=A.tot-T.reduce((t,[,v])=>t+v.m,0);
   const fm=A.list.filter(([,v])=>v.mine).reduce((t,[,v])=>t+v.m,0),fpc=fm/A.tot*100;
-  const where=mboro?`in ${BORO[mboro]}`:areaName()==='Every NYC field'?'across NYC':'in view';
+  const where=mboro==='*'?'across NYC':mboro?`in ${BORO[mboro]}`:'on screen';
   return head+`<div class="big"><b>${Math.round(A.tot/60).toLocaleString('en-US')}</b> hours permitted</div>
-  <p class="note" style="margin:2px 0 0">${A.nf} fields ${where} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
+  <p class="note" style="margin:2px 0 0">${A.nf} fields ${where} · ${fmt(dateOf(A.lo))} – ${fmt(dateOf(A.hi))}</p>${mboro?'':`<p class="note onscr" style="margin:4px 0 0">Counting only the fields on screen. Pick a borough or All NYC for the full total.</p>`}${mwho==='next'?`<p class="note" style="margin:4px 0 0">${whoNextNote()}</p>`:''}
   ${HAS?`<div class="fyx">${FI}<span><b>${hr(fm)}</b> ${ORG} approved${fpc?` <span class="note">(${fpc<1?'under 1':Math.round(fpc)}% of permitted)</span>`:''}</span><span><b class="pe">${hr(A.pend)}</b> pending</span></div>`:''}
   <div class="hb">${T.map(([,v],i)=>`<i style="width:${v.m/A.tot*100}%;background:${A.cols[i]}"></i>`).join('')}${rest>0?`<i style="width:${rest/A.tot*100}%;background:#334155"></i>`:''}</div>
   <p class="note" style="margin:8px 0 0">Select a holder to show only their fields on the map.</p>
@@ -853,9 +853,11 @@ function mapCardHTML(){
 const keyHTML=()=>{const sw=(c,t)=>`<span class="key"><i class="sw" style="background:${c}"></i>${t}</span>`;
   return `<div class="lg">${sw(MCOL.f,'No permit')}${sw(MCOL.h,'Permitted')}${HAS?sw(MCOL.o,ORG):''}${D.pending.length?sw(MCOL.q,'Pending request'):''}${sw(MCOL.x,'Closed')}${sw(MCOL.d,'Dark: no floodlights')}</div>`};
 // What the camera is looking at, as the Detailed panel's title.
+// The map's area: a borough letter, '*' for every NYC field, or '' for only the
+// fields on screen (after a drag or zoom). Counts and titles follow it.
 let mboro='';
-const boroBtns=()=>`<button data-mb="" aria-pressed="${!mboro}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
-function flyBoro(k){mboro=k;$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
+const boroBtns=()=>`<button data-mb="" aria-pressed="${mboro==='*'}">All NYC</button>${[...'MBQXR'].map(k=>`<button data-mb="${k}" aria-pressed="${mboro===k}">${BORO[k]}</button>`).join('')}`;
+function flyBoro(k){mboro=k||'*';$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
   if(!k){map.fitBounds(NYC,{padding:40,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});return}
   countView();
   let a=[180,90,-180,-90];for(const f of D.fields){if(D.parks[f.p].boro!==k)continue;const ll=f.ll||D.parks[f.p].ll;if(!ll)continue;
@@ -863,7 +865,7 @@ function flyBoro(k){mboro=k;$('#mboro').innerHTML=boroBtns();if(!mapOK)return;
   const c=map.cameraForBounds([[a[0],a[1]],[a[2],a[3]]],{padding:{top:70,bottom:40,left:300,right:380},bearing:-20});
   if(c)map.flyTo({center:c.center,zoom:c.zoom+.2,pitch:threeD?45:0,bearing:threeD?-20:0,duration:1400});
 }
-const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro)return D.parks[f.p].boro===mboro;
+const inView=fi=>{const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return false;if(mboro==='*')return true;if(mboro)return D.parks[f.p].boro===mboro;
   const q=map.project([ll[1],ll[0]]),c=map.getCanvas();return q.x>=0&&q.y>=0&&q.x<=c.clientWidth&&q.y<=c.clientHeight};
 function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,x:0};
   D.fields.forEach((_,fi)=>{if(!inView(fi))return;const s=stAt(fi);if(s==='f')n.f++;else if(s==='h'||s==='o'||s==='q')n.t++;else if(s!=='n')n.x++});
@@ -871,10 +873,10 @@ function countView(){const el=$('#mcnt');if(!el||!mapOK)return;const n={f:0,t:0,
   const ar=$('#marea');if(ar)ar.textContent=areaName();
 }
 function areaName(){
-  if(!mapOK)return 'Fields that allow soccer';if(mboro)return `${BORO[mboro]} fields`;const seen=new Set();
+  if(!mapOK)return 'Fields that allow soccer';if(mboro==='*')return 'Every NYC field';if(mboro)return `${BORO[mboro]} fields`;const seen=new Set();
   D.fields.forEach((f,fi)=>{if(inView(fi))seen.add(D.parks[f.p].boro)});
   const n=[...'MBQXR'].filter(k=>seen.has(k)).map(k=>BORO[k]);
-  return !n.length?'No fields in view':n.length===5?'Every NYC field':n.length<=2?`${n.join(' and ')} fields`:`${n.slice(0,-1).join(', ')} and ${n[n.length-1]} fields`;
+  return !n.length?'No fields on screen':`${n.length===5?'NYC':n.length<=2?n.join(' and '):`${n.slice(0,-1).join(', ')} and ${n[n.length-1]}`} fields on screen`;
 }
 function mapPanelHTML(){
   const dt=dateOf(mt.d),mon=monday(mt.d);
@@ -932,7 +934,7 @@ function paintMap(){
 }
 function flyTo(fi){
   if(!mapOK||fi===null)return;const f=D.fields[fi],ll=f.ll||D.parks[f.p].ll;if(!ll)return;
-  if(mboro&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
+  if(mboro&&mboro!=='*'&&D.parks[f.p].boro!==mboro){mboro='';$('#mboro').innerHTML=boroBtns()}
   map.flyTo({center:[ll[1],ll[0]],zoom:16.4,pitch:threeD?60:0,bearing:threeD?-25:0,duration:1600});
 }
 // Never zoom out past the whole city: the floor is the zoom that just fits the five boroughs.
@@ -945,6 +947,7 @@ async function openMap(){
     const [g]=await Promise.all([G?Promise.resolve(G):getJSON('geo.json'),loadLib()]);G=g;
     G.outlined=new Set(G.fields.features.map(f=>f.properties.f));G.points=pointsFC();
     // With the city drawn, open close up on Lower Manhattan and Downtown Brooklyn, tilted, so it reads as the city; without it, all five boroughs.
+    if(!CFG.cityTiles&&!mboro)mboro='*';   // opening on all five boroughs counts them all
     map=new maplibregl.Map({container:'mapbox',attributionControl:false,...(CFG.cityTiles?{center:[-73.996,40.709],zoom:14.3,pitch:58,bearing:-28}:{bounds:NYC,pitch:45,bearing:-20}),maxBounds:LIMIT,maxPitch:75,
       style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#081020'}}]}});
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
@@ -996,7 +999,8 @@ async function openMap(){
           pop.setLngLat(e.lngLat).setHTML(`<div class="hv"><b>${esc(D.parks[f.p].name)}</b><div class="hvf">${esc(f.id.replace(/-/g,' '))}${f.lit?' · lit':''}</div><div class="hvs" style="color:${'fhoq'.includes(st)?MCOL[st]:'var(--mute)'}">${lab[st]}${who} <span class="hvf">at ${tm(mt.t).toLowerCase()}</span></div></div>`).addTo(map)});
       }
       map.on('moveend',()=>{countView();if(sel===null&&state.mapMode==='detailed'){renderCard();if(mhold!==null)paintMap()}});
-      map.on('dragstart',()=>{if(mboro){mboro='';$('#mboro').innerHTML=boroBtns()}});
+      // Any move the person makes (drag, scroll, pinch) leaves the picked area: counts follow the screen.
+      map.on('movestart',e=>{if(e.originalEvent&&mboro){mboro='';AREA=null;$('#mboro').innerHTML=boroBtns()}});
       mapOK=true;renderMap(true);flyTo(sel);
     });
   }catch(err){$('#mpan').innerHTML=`<p class="note">The map could not load: ${esc(err.message)}</p>`}
