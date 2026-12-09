@@ -12,7 +12,7 @@ it, see pending.run_and_record), for every park planner.json has, and writes per
      "rows": [[code, field, "YYYY-MM-DD", startMinute, endMinute, holder, type, age, home], ...]}
 
 Each park keeps its last answered download: a refused or failed one keeps the one before, and each
-read starts with the parks answered longest ago, so even a read Parks cuts short moves every park
+read starts with the parks holding a priority field, then the parks answered longest ago, so even a read Parks cuts short moves every park
 along in turn. Where a park's download is newer than planner.json's permits (its scrapedAt), the
 page takes that park's permits from today on from these rows (Orlando, 2026-12-09: permits as fresh
 as the pending read, without the Mac): a permit gone from the download has been cancelled, and its
@@ -129,7 +129,10 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
         planner = json.load(f)
     old = _load(data_dir)
     want = sorted({p["code"] for p in planner.get("parks", [])})
-    codes = codes or sorted(want, key=lambda c: (old["parks"].get(c, ""), c))
+    # Parks holding one of the club's priority fields first (Orlando, 2026-12-09), then the rest;
+    # within each, the park answered longest ago first.
+    pri = {planner["parks"][f["p"]]["code"] for f in planner.get("fields", []) if f.get("pri")}
+    codes = codes or sorted(want, key=lambda c: (c not in pri, old["parks"].get(c, ""), c))
     lo, hi = date.today().isoformat(), planner["rangeEnd"]
     st = {"started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parks": len(codes)}
     seen, fresh, rows, refused_run, odd = {}, {}, [], 0, {}

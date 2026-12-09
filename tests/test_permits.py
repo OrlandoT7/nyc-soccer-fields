@@ -101,5 +101,23 @@ class Permits(unittest.TestCase):
             pending.RUN_LOCK.release()
 
 
+    def test_parks_with_a_priority_field_go_first(self):
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B", "C"))
+                with open(os.path.join(d, "planner.json")) as f:
+                    doc = json.load(f)
+                doc["fields"] = [{"p": 2, "pri": True}]
+                with open(os.path.join(d, "planner.json"), "w") as f:
+                    json.dump(doc, f)
+                asked = []
+                permits.fetch = lambda code, ua, timeout=30: (asked.append(code), (404, ""))[1]
+                permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                self.assertEqual(asked, ["C", "A", "B"])
+        finally:
+            permits.fetch = saved
+
+
 if __name__ == "__main__":
     unittest.main()
