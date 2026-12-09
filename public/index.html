@@ -495,9 +495,9 @@ function index(){
   HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,mkFrom:'',mkTo:'',pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
 let state;
-function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;delete t.mkDates;t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
+function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;delete t.mkDates;if(t.season>=0)t.mk=false;t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
 function range(){
   if(state.season>=0&&D.seasons[state.season]){const s=D.seasons[state.season];return [parseD(s.start),parseD(s.end),s.name]}
@@ -686,8 +686,8 @@ function compute(){
 const MK_SHIFT=60;
 const mkLen=()=>state.e-state.s;
 const mkSpan=()=>[Math.max(D0,state.s-MK_SHIFT),Math.min(D1,state.e+MK_SHIFT)];
-function mkRange(){const t=Math.max(0,todayIdx()),last=D.dusk.length-1;
-  const a=state.mkFrom?dayIdx(parseD(state.mkFrom)):t,b=state.mkTo?dayIdx(parseD(state.mkTo)):a+20;
+// Any day: Custom dates' range, every day in it (Orlando, 2026-12-09: one control, not two).
+function mkRange(){const last=D.dusk.length-1,a=dayIdx(parseD(state.from)),b=dayIdx(parseD(state.to));
   return [Math.max(0,Math.min(a,last)),Math.max(0,Math.min(b,last))]}
 function mkDays(){const [a,b]=mkRange(),out=[];for(let d=a;d<=b;d++)out.push(d);return out}
 // The block on date d nearest the picked start, widened within the span while free; else the picked hours.
@@ -817,7 +817,7 @@ function holderFn(w){ // most common holder in a segment, across the given days
 function slotLabel(){
   if(state.mine)return ORG+' time, every day';
   if(state.mode==='now')return `right now, ${tm(nowMin())}`;
-  if(state.mk){const [ws,we]=mkSpan();return `make-ups, ${dur(mkLen())} free within ${tm(ws)}–${tm(we)}`}
+  if(state.mk){const [ws,we]=mkSpan();return `any day, ${dur(mkLen())} free within ${tm(ws)}–${tm(we)}`}
   if(state.mode==='pick')return `${DAYL[state.day]}s ${tm(state.s)}–${tm(state.e)}, up to an hour either way${state.minWk>1?`, ${state.minWk>=99?'every week':state.minWk+'+ weeks'}`:''}`;
   return `${DAYL[state.day]}s, any free hour${state.day>0&&state.day<6?' from 6 PM':''}`;
 }
@@ -828,17 +828,14 @@ function heroPill(){
   if(state.mine){let ap=0,pe=0;for(const r of res)for(const g of r.fg)g.st==='Approved'?ap+=g.dates.length:pe+=g.dates.length;
     return `${FI}${ORG} holds time on ${res.length} fields${esc(where)} in ${res.parks.length} parks, ${esc(name)}: ${ap} approved dates, ${pe} pending`}
   if(state.mk){const [ws,we]=mkSpan(),any=res.filter(r=>r.nf>0).length;
-    return `${dot}${any} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free within ${tm(ws)}–${tm(we)} ${n===1?`on ${fmt(dateOf(res.dates[0]))}`:`on at least one of ${n} make-up dates`}`}
+    return `${dot}${any} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free within ${tm(ws)}–${tm(we)} ${n===1?`on ${fmt(dateOf(res.dates[0]))}`:`on at least one of ${n} dates`}`}
   if(state.mode==='now')return `${dot}${every} of ${res.allCount} fields${esc(where)} have no permit right now, ${tm(nowMin())}`;
   if(state.mode==='all')return `${dot}${every} of ${res.allCount} fields${esc(where)} have a free hour every ${DAYL[state.day]}${state.day>0&&state.day<6?' from 6 PM':''}, ${esc(name)}`;
   {const [ws,we]=mkSpan();return `${dot}${every} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free at the same time every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)} or up to an hour either way, ${esc(name)}`}
   return `${dot}${every} of ${res.allCount} fields${esc(where)} are free every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
 }
-// Make-ups: every day from-to, as Custom dates but any weekday; one date is from = to.
-function mkControls(){const [a,b]=mkRange(),lim=`min="${D.rangeStart}" max="${D.rangeEnd}"`;
-  return `<div class="seg"><input type="date" id="mkfrom" aria-label="Make-ups from" ${lim} value="${iso(dateOf(a))}"><input type="date" id="mkto" aria-label="Make-ups to" ${lim} value="${iso(dateOf(b))}"></div><span class="note">Every day in between, any day of the week</span>`}
 function controls(){
-  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${!state.mk&&state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${!state.mk&&state.season<0}">Custom dates</button><button id="mk" aria-pressed="${state.mk}" title="Find a few make-up dates: any day of the week, up to an hour either side of your hours">Make-ups</button>`;
+  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${state.season<0}">Custom dates</button>`;
   const times=[];for(let m=D0;m<=D1;m+=30)times.push(m);   // the hours Parks' data covers
   const opt=(v,cur,lab)=>`<option value="${v}"${v==cur?' selected':''}>${lab}</option>`;
   const nbs=state.boro?[...new Set([...res.nbs,state.nb].filter(Boolean))].sort():[];
@@ -851,9 +848,9 @@ function controls(){
   ${nbs.length||state.boro==='M'?`<div class="chips nbs">${state.boro==='M'?`<button class="chip sm" id="hri" aria-pressed="${state.hideRI}">Hide Randall's Island</button>`:''}${nbs.map(n=>`<button class="chip sm" data-nb="${esc(n)}" aria-pressed="${state.nb===n}">${esc(n)}</button>`).join('')}</div>`:''}
   ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}</div>`:`  <div class="row">
   ${`<div class="row" style="gap:8px"><div class="tg">${sea}</div><div class="seg" title="Only fields free at the same time on at least this many of the weeks shown">${state.mk?'':`<select id="minwk" aria-label="On at least">${[1,9,11,99].map(v=>opt(v,state.minWk,v===1?'Any weeks':v===99?'Every week':v+'+ weeks')).join('')}</select>`}</div></div>
-  ${state.mk?mkControls():`${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
+  ${`${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
 `}`}
-  <div class="row" style="gap:8px;flex-basis:100%">${state.mk?'':`<div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}${`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,tm(m))).join('')}</select></div>`}</div></div>`}
+  <div class="row" style="gap:8px;flex-basis:100%"><div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${!state.mk&&state.day===i}">${d}</button>`).join('')}${state.season<0?`<button data-day="-1" aria-pressed="${state.mk}" title="Make-ups: every day in the dates, each at its own time">Any day</button>`:''}</div>${`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,tm(m))).join('')}</select></div>`}</div></div>`}
   <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}" title="Field lights or portable lights">💡 Lights</button><button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
@@ -1530,8 +1527,10 @@ document.addEventListener('click',e=>{
   if(t.id==='hclear'){mhold=null;renderCard();paintMap();return}
   if(t.dataset.mode){state.mode=t.dataset.mode;sel=null;update();return}
   if(t.dataset.season!==undefined){state.season=+t.dataset.season;state.mk=false;update()}
-  else if(t.id==='mk'){state.mk=true;update()}
-  else if(t.dataset.day!==undefined){state.day=+t.dataset.day;update()}
+  else if(t.dataset.day!==undefined){const v=+t.dataset.day;
+    // Any day over a long range would be hundreds of dates: start it at the next three weeks.
+    if(v<0){state.mk=true;const [a,b]=mkRange();if(b-a>41){const t0=Math.max(0,todayIdx());state.from=iso(dateOf(t0));state.to=iso(dateOf(Math.min(D.dusk.length-1,t0+20)))}}
+    else{state.mk=false;state.day=v}update()}
   else if(t.dataset.boro!==undefined){state.boro=state.boro===t.dataset.boro?'':t.dataset.boro;state.nb='';update()}
   else if(t.dataset.nb!==undefined){state.nb=state.nb===t.dataset.nb?'':t.dataset.nb;update()}
   else if(t.id==='hri'){state.hideRI=!state.hideRI;if(state.hideRI&&state.nb==="Randall's Island")state.nb='';update()}
@@ -1568,8 +1567,6 @@ document.addEventListener('change',e=>{
   else if(t.id==='minwk')state.minWk=+t.value;
   else if(t.id==='mr')state.minRun=+t.value;
   else if(t.id==='sf')state.surf=t.value;
-  else if(t.id==='mkfrom'){state.mkFrom=t.value;if(state.mkTo&&state.mkTo<t.value)state.mkTo=t.value}
-  else if(t.id==='mkto'){state.mkTo=t.value;if(state.mkFrom&&state.mkFrom>t.value)state.mkFrom=t.value}
   else if(t.id==='from')state.from=t.value||D.rangeStart;
   else if(t.id==='to')state.to=t.value||D.rangeEnd;
   else if(t.id==='mp')state.minPc=+t.value;
