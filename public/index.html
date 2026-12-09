@@ -600,9 +600,9 @@ function index(){
   HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,days:[2],pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:9,wk9d:true,mk:false,days:[2],pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
 let state;
-function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;delete t.mkDates;if(!Array.isArray(t.days)||!t.days.length)t.days=t.mk?[0,1,2,3,4,5,6]:[t.day];syncDays(t);t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
+function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(!s.st.wk9d){t.minWk=9;t.wk9d=true}if(![1,9,11,99].includes(t.minWk))t.minWk=9;delete t.mkDates;if(!Array.isArray(t.days)||!t.days.length)t.days=t.mk?[0,1,2,3,4,5,6]:[t.day];syncDays(t);t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
 function range(){
   if(state.season>=0&&D.seasons[state.season]){const s=D.seasons[state.season];return [parseD(s.start),parseD(s.end),s.name]}
