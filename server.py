@@ -234,7 +234,10 @@ def status():
         pass
     # The permit download (permits.py): the last attempt, and what the saved permits.json holds,
     # counts only. `blocked`: Parks refused it, and the page fell back to the uploaded permits.
-    out["permits"] = {"lastRun": {k: v for k, v in (last.get("permits") or {}).items()}}
+    # The download this server ran last, as soon as it ends (permits.STATUS), else the recorded one:
+    # the record is written only once the map read after it finishes, hours later.
+    import permits
+    out["permits"] = {"lastRun": dict(permits.STATUS or last.get("permits") or {})}
     try:
         with open(os.path.join(DATA, "permits.json")) as f:
             doc = json.load(f)
