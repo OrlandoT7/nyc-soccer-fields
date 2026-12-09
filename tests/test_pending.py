@@ -69,7 +69,7 @@ class Pending(unittest.TestCase):
         pending.fetch = lambda sysid, w, timeout=30: (asked.append(w) or 200, '{"availability":{}}')
         try:
             with tempfile.TemporaryDirectory() as d:
-                kept = ["S", "2026-12-12", 780, 840, 1, 7]
+                kept = ["S", "2026-12-12", 780, 840, 1, 7, "Y", "Our Club"]   # as blocks() writes it
                 pending._write(d, [kept, ["S", "2027-01-02", 600, 660, 0, 8]], partial="2026-12-14",
                                home_through="2026-12-14", coverage="2026-12-14")
                 st = pending.collect(d, delay=0, log=lambda *a: None)

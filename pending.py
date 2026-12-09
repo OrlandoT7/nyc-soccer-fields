@@ -215,7 +215,7 @@ def _read_slots(data_dir):
     try:
         with open(os.path.join(data_dir, "pending.json")) as f:
             doc = json.load(f)
-        return ([x for x in doc.get("slots", []) if isinstance(x, list) and len(x) in (4, 6, 7)],
+        return ([x for x in doc.get("slots", []) if isinstance(x, list) and len(x) in (4, 6, 7, 8)],
                 doc.get("homeThrough") or "")
     except (OSError, ValueError, AttributeError):
         return [], ""
