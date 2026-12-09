@@ -536,7 +536,7 @@ function mergePermits(doc){
   // time, given generatedAt's offset).
   // Per park (parkRead): a sweep spans runs, so one stamp let its day-old parks pass for newer.
   const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0],at=x=>Date.parse(/[+-]\d\d:\d\d$|Z$/.test(x)?x:x+off);
-  const pr=D.parkRead||{},parks=new Set(Object.entries(doc.parks||{}).filter(([c,v])=>Date.parse(v)>at(pr[c]||D.scrapedAt)).map(([k])=>k));
+  const pr=D.parkRead||{},parks=new Set(Object.entries(doc.parks||{}).filter(([c,v])=>Math.floor(Date.parse(v)/6e4)*6e4>at(pr[c]||D.scrapedAt)).map(([k])=>k));
   const out={parks,from:0,kept:0,gone:0,added:0,freedMin:0,unjoined:0};if(!parks.size)return out;
   const d0=Date.parse(D.rangeStart+'T00:00:00Z'),day=x=>Math.round((Date.parse(x+'T00:00:00Z')-d0)/864e5),last=day(D.rangeEnd);
   const t=new Date(),from=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`);out.from=from;
@@ -999,7 +999,7 @@ function mineWeekHTML(){
 function listHTML(){
   const [,,name]=range(),n=res.dates.length;
   const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span>`:''}${D.pending.length?`<span class="key"><i class="sw" style="background:${COL.q}"></i>Pending requests</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
-  const sc=permitTime();
+  const sc=new Date(Math.max(...parkTimes()));
   let body='';
   if(state.mine&&!res.parks.length)body=`<div class="empty">No ${ORG} permits or requests match in these dates.</div>`;
   else if(!n&&!state.mine)body=`<div class="empty">No ${state.mk?'dates':DAYL[state.day]+'s'} fall in these dates${state.mk&&state.season>=0?' from today on':''}.</div>`;
@@ -1011,7 +1011,7 @@ function listHTML(){
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
-  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>${csvLive()||!mapLive()?'Permits downloaded from NYC Parks':'Permits read from NYC Parks’ map'} ${fmt(sc)}</span></div>
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -1084,25 +1084,23 @@ const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
 // The map opens on the next date of the searched weekday, at the slot's start.
 // The map opens on today at the current half hour. Before 8 am that is 8 am; after the last slot,
 // tomorrow at 8 am.
-// The banner on both pages: when the permits were downloaded from NYC Parks (the sweep), not when the
-// file was rebuilt, so a later rebuild of old data cannot look fresh. Re-drawn every minute so
-// "2 hours ago" stays true on a page left open. Amber past a day and a half: the sweep has stopped.
-// When permits come from the map read, they are as new as that read; else as the download.
-const csvLive=()=>!!(D.fresh&&D.fresh.parks.size&&D.fresh.at);
-const mapLive=()=>csvLive()||!!(D.mapMerge&&D.mapMerge.read&&D.pendingDoc&&D.pendingDoc.generatedAt);
-const permitTime=()=>csvLive()?new Date(D.fresh.at):mapLive()?new Date(D.pendingDoc.generatedAt):new Date(D.scrapedAt);
+// The banner on both pages: when the permits were downloaded from NYC Parks, park by park, not when
+// the file was rebuilt. Re-drawn every minute so "2 hours ago" stays true; amber past a day and a half.
+// Each park's permits as of: a download newer than the build (D.fresh), else when the build read it
+// (parkRead; scrapedAt for a build without it). The headline is the newest; a park more than a read
+// (6 h) behind it is counted, so a partial refresh says how much of the page it reached.
+function parkTimes(){
+  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0],at=v=>new Date(/[+-]\d\d:\d\d$|Z$/.test(v)?v:v+off);
+  const pr=D.parkRead||{},dl=(D.fresh&&D.permitsDoc&&D.permitsDoc.parks)||{};
+  return D.parks.map(p=>D.fresh&&D.fresh.parks.has(p.code)?new Date(dl[p.code]):at(pr[p.code]||D.scrapedAt))}
 function freshBanner(){
-  // scrapedAt is New York wall time without an offset; borrow generatedAt's, else read it as local.
-  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0];
-  const at=v=>new Date(/[+-]\d\d:\d\d$|Z$/.test(v)?v:v+off);
-  const live=mapLive(),dl=at(D.scrapedAt),sc=live?permitTime():dl,sf=live?sc:D.scrapedFrom?at(D.scrapedFrom):sc;
-  // A sweep can take two mornings (it resumes where a blocked one stopped): name both days.
-  const span=sf.toDateString()!==sc.toDateString();
+  const ts=parkTimes(),sc=new Date(Math.max(...ts)),behind=ts.filter(t=>sc-t>6*36e5),old=behind.length?new Date(Math.min(...behind)):null;
   const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
   const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
+  const n=behind.length,lag=n?`${n} park${n===1?'':'s'} not refreshed since ${fmt(old)}`:'';
   const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
-  const tip=csvLive()?`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)} (${D.fresh.parks.size} of ${D.parks.length} parks${D.fresh.parks.size<D.parks.length?'; the rest as of '+fmt(dl):''})${pd?`. Pending requests read from NYC Parks' map ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:''}`:live?`Permits and pending requests read from NYC Parks' map ${fmt(sc)} at ${clk(sc)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far (later dates: the read before)`:''}. Exact times from the permit download of ${fmt(dl)} at ${clk(dl)}`:(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
-  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${span?`${esc(fmt(sf))} – `:''}${esc(fmt(sc))} at ${clk(sc)} · ${ago}${csvLive()&&D.fresh.parks.size<D.parks.length?` (${D.fresh.parks.size} of ${D.parks.length} parks; the rest ${esc(fmt(dl))})`:''}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
+  const tip=`Permits downloaded from NYC Parks: ${n?`${D.parks.length-n} of ${D.parks.length} parks ${fmt(sc)} at ${clk(sc)}; ${lag}, at ${clk(old)}`:`all ${D.parks.length} parks, latest ${fmt(sc)} at ${clk(sc)}`}. Refreshed every six hours from 5 am.`+(pd?` Pending requests read from NYC Parks' map ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}.`:'');
+  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${esc(fmt(sc))} at ${clk(sc)} · ${ago}${n?` · ${esc(lag)}`:''}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
   if(m>D1-SEG)mt={d:clampD(todayIdx()+1),t:D0};else mt={d:clampD(todayIdx()),t:Math.max(D0,m)}}
