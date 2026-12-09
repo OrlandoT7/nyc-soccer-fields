@@ -485,8 +485,9 @@ function mergeIssued(doc,bySys,day){
   const miss=new Map();for(const [sy,w] of doc.missed||[]){const fi=bySys.get(sy);if(fi===undefined)continue;if(!miss.has(fi))miss.set(fi,[]);miss.get(fi).push(day(w))}
   const isRead=(fi,d)=>read.has(d)&&!(miss.get(fi)||[]).some(w=>d>=w&&d<w+7);
   const api=new Map(),put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
+  const fresh=D.fresh?D.fresh.parks:new Set();   // parks downloaded fresh: the download is complete there
   for(const k of doc.kinds||[]){if(k.length<9||k[8])continue;   // an overlapping field's permit: drawn from that field
-    const fi=bySys.get(k[0]),d=day(k[1]);if(fi===undefined||d<0||d>last||!isRead(fi,d))continue;
+    const fi=bySys.get(k[0]),d=day(k[1]);if(fi===undefined||d<0||d>last||!isRead(fi,d)||fresh.has(D.parks[D.fields[fi].p].code)&&d>=D.fresh.from)continue;
     put(api,fi*1000+d,{s:k[2],e:k[3],kind:k[4],who:k[6]||'',home:k[7]})}
   // Downloaded permits, this field's and the ground it shares (a full pitch and its halves).
   const csv=new Map();for(const h of D.held)put(csv,h[0]*1000+h[1],h);
@@ -504,6 +505,38 @@ function mergeIssued(doc,bySys,day){
         add.push([fi,d,p,q,ix(orgIx,D.orgs,who,()=>D.orgKinds&&D.orgKinds.push('')),ix(typeIx,D.types,TYPE[b.kind]||b.kind||'Permit'),b.home?1:0,'']);out.added++;out.addedMin+=q-p}}}
   D.held=D.held.concat(add);
   out.at=doc.generatedAt;return out}
+// Permits downloaded fresh (permits.json, config permitsFromMap; Orlando, 2026-12-09): for each park
+// Parks answered, today's and later permits are the download's, which lists every issued permit, so
+// one gone from it was cancelled: its hours turn free, within the hours the field is ever free.
+function mergePermits(doc){
+  // A park counts when its download is newer than the uploaded permits (scrapedAt: New York wall
+  // time, given generatedAt's offset).
+  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0],up=Date.parse(/[+-]\d\d:\d\d$|Z$/.test(D.scrapedAt)?D.scrapedAt:D.scrapedAt+off);
+  const parks=new Set(Object.entries(doc.parks||{}).filter(([,v])=>Date.parse(v)>up).map(([k])=>k));
+  const out={parks,from:0,kept:0,gone:0,added:0,freedMin:0,unjoined:0};if(!parks.size)return out;
+  const d0=Date.parse(D.rangeStart+'T00:00:00Z'),day=x=>Math.round((Date.parse(x+'T00:00:00Z')-d0)/864e5),last=day(D.rangeEnd);
+  const t=new Date(),from=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`);out.from=from;
+  const fix=new Map();D.fields.forEach((f,i)=>fix.set(D.parks[f.p].code+'|'+f.id,i));
+  const parkOf=fi=>D.parks[D.fields[fi].p].code;
+  const orgIx=new Map(D.orgs.map((o,i)=>[o,i])),typeIx=new Map(D.types.map((x,i)=>[x,i]));
+  const ix=(m,arr,v,extra)=>{if(!m.has(v)){m.set(v,arr.length);arr.push(v);extra&&extra()}return m.get(v)};
+  const nu=[];for(const [code,field,dt,s,e,org,type,age,home] of doc.rows||[]){if(!parks.has(code))continue;
+    const fi=fix.get(code+'|'+field),d=day(dt);if(fi===undefined){out.unjoined++;continue}if(d<from||d>last)continue;
+    nu.push([fi,d,s,e,ix(orgIx,D.orgs,org,()=>D.orgKinds&&D.orgKinds.push('')),ix(typeIx,D.types,type),home?1:0,age||''])}
+  const by=new Map(),put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};for(const h of nu)put(by,h[0]*1000+h[1],h);
+  const same=(a,b)=>a[2]===b[2]&&a[3]===b[3]&&a[4]===b[4];
+  const span=new Map();for(const [f,,s,e] of D.free){const v=span.get(f);if(!v)span.set(f,[s,e]);else{v[0]=Math.min(v[0],s);v[1]=Math.max(v[1],e)}}
+  const keep=[];
+  for(const h of D.held){if(h[1]<from||!parks.has(parkOf(h[0]))){keep.push(h);continue}
+    const now=by.get(h[0]*1000+h[1])||[];if(now.some(n=>same(n,h))){out.kept++;continue}
+    out.gone++;const sp=span.get(h[0]);if(!sp)continue;
+    // Free what no fresh permit on this field-day still covers.
+    let parts=[[Math.max(h[2],sp[0]),Math.min(h[3],sp[1])]];
+    for(const n of now)parts=parts.flatMap(([p,q])=>n[3]<=p||n[2]>=q?[[p,q]]:[...(n[2]>p?[[p,n[2]]]:[]),...(n[3]<q?[[n[3],q]]:[])]);
+    for(const [p,q] of parts)if(q>p){D.free.push([h[0],h[1],p,q]);out.freedMin+=q-p}}
+  const old=new Map();for(const h of D.held)if(h[1]>=from&&parks.has(parkOf(h[0])))put(old,h[0]*1000+h[1],h);
+  for(const n of nu)if(!(old.get(n[0]*1000+n[1])||[]).some(h=>same(n,h)))out.added++;
+  D.held=keep.concat(nu);out.at=doc.generatedAt;return out}
 // The fields sharing ground with fi (A/B halves and their full pitch), before index() builds LINK.
 function LINK_OF(fi){const f=D.fields[fi],id=f.id,out=[];
   D.fields.forEach((g,i)=>{if(i===fi||g.p!==f.p)return;if(g.id===id.slice(0,-1)&&/[AB]$/.test(id)||id===g.id.slice(0,-1)&&/[AB]$/.test(g.id))out.push(i)});return out}
@@ -945,7 +978,7 @@ function listHTML(){
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
-  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>${mapLive()?'Permits read from NYC Parks’ map':'Permits downloaded from NYC Parks'} ${fmt(sc)}</span></div>
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>${csvLive()||!mapLive()?'Permits downloaded from NYC Parks':'Permits read from NYC Parks’ map'} ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -1022,20 +1055,21 @@ const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
 // file was rebuilt, so a later rebuild of old data cannot look fresh. Re-drawn every minute so
 // "2 hours ago" stays true on a page left open. Amber past a day and a half: the sweep has stopped.
 // When permits come from the map read, they are as new as that read; else as the download.
-const mapLive=()=>!!(D.mapMerge&&D.mapMerge.read&&D.pendingDoc&&D.pendingDoc.generatedAt);
-const permitTime=()=>mapLive()?new Date(D.pendingDoc.generatedAt):new Date(D.scrapedAt);
+const csvLive=()=>!!(D.fresh&&D.fresh.parks.size&&D.fresh.at);
+const mapLive=()=>csvLive()||!!(D.mapMerge&&D.mapMerge.read&&D.pendingDoc&&D.pendingDoc.generatedAt);
+const permitTime=()=>csvLive()?new Date(D.fresh.at):mapLive()?new Date(D.pendingDoc.generatedAt):new Date(D.scrapedAt);
 function freshBanner(){
   // scrapedAt is New York wall time without an offset; borrow generatedAt's, else read it as local.
   const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0];
   const at=v=>new Date(/[+-]\d\d:\d\d$|Z$/.test(v)?v:v+off);
-  const live=mapLive(),dl=at(D.scrapedAt),sc=live?new Date(D.pendingDoc.generatedAt):dl,sf=live?sc:D.scrapedFrom?at(D.scrapedFrom):sc;
+  const live=mapLive(),dl=at(D.scrapedAt),sc=live?permitTime():dl,sf=live?sc:D.scrapedFrom?at(D.scrapedFrom):sc;
   // A sweep can take two mornings (it resumes where a blocked one stopped): name both days.
   const span=sf.toDateString()!==sc.toDateString();
   const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
   const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
   const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
-  const tip=live?`Permits and pending requests read from NYC Parks' map ${fmt(sc)} at ${clk(sc)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far (later dates: the read before)`:''}. Exact times from the permit download of ${fmt(dl)} at ${clk(dl)}`:(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
-  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${span?`${esc(fmt(sf))} – `:''}${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
+  const tip=csvLive()?`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)} (${D.fresh.parks.size} of ${D.parks.length} parks${D.fresh.parks.size<D.parks.length?'; the rest as of '+fmt(dl):''})${pd?`. Pending requests read from NYC Parks' map ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:''}`:live?`Permits and pending requests read from NYC Parks' map ${fmt(sc)} at ${clk(sc)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far (later dates: the read before)`:''}. Exact times from the permit download of ${fmt(dl)} at ${clk(dl)}`:(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
+  $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${span?`${esc(fmt(sf))} – `:''}${esc(fmt(sc))} at ${clk(sc)} · ${ago}${csvLive()&&D.fresh.parks.size<D.parks.length?` (${D.fresh.parks.size} of ${D.parks.length} parks; the rest ${esc(fmt(dl))})`:''}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
   if(m>D1-SEG)mt={d:clampD(todayIdx()+1),t:D0};else mt={d:clampD(todayIdx()),t:Math.max(D0,m)}}
@@ -1623,8 +1657,10 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
   document.title=CFG.title;$('h1').textContent=CFG.title;SNAME.o=ORG;SNAME.p=ORG+' pending';
   return getJSON('planner.json','Loading field data')})
   // Pending requests the server reads from Parks' map, by field map id and date. Absent off the server.
-  .then(d=>fetch('pending.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.pendingDoc=p;return d})).then(d=>{
+  .then(d=>fetch('pending.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.pendingDoc=p;return d}))
+  .then(d=>CFG.permitsFromMap?fetch('permits.json').then(r=>r.ok?r.json():null).catch(()=>null).then(p=>{d.permitsDoc=p;return d}):d).then(d=>{
   D=d;D.kinds=[];D.ours=D.ours||[];D.filed=D.filed||[];D.statuses=D.statuses||[];D.pending=D.pending||[];
+  D.fresh=CFG.permitsFromMap&&D.permitsDoc?mergePermits(D.permitsDoc):null;
   if(D.pendingDoc&&D.pendingDoc.slots){const bySys=new Map(D.fields.map((f,i)=>[f.sys,i]).filter(([k])=>k)),d0=Date.parse(D.rangeStart+'T00:00:00Z');
     // Parks' public map decides what shows, the home organisation included: its slots carry a mark
     // and the request number. Up to homeThrough they replace the data's own list of requests, which

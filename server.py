@@ -12,6 +12,7 @@ Routes
   /config.json          who the page is for, built from the environment
   POST /upload/<file>   replace planner.json, geo.json or logo.png; header X-Upload-Key: <UPLOAD_KEY>
   /pending.json         slots held by permits Parks has not issued yet (collected here, see pending.py)
+  /permits.json         issued permits, downloaded fresh before each pending read (permits.py)
   /record.json          the season record: each day's approved permits, frozen (record.py)
   POST /admin/pending   run the pending read now; X-Upload-Key; ?limit=N&weeks=N&save=0 for a test
   /status               when the data was last uploaded, how old the permits are, how the last
@@ -37,8 +38,9 @@ Environment
   HOME_ORG_FULL         its full name, used in the permit holder list
   HOME_SOURCE           one line on where its requests come from, shown under the title
   CITY_TILES=0          leave out the streets and 3D buildings (tiles.openfreemap.org)
-  PERMITS_FROM_MAP=1    take issued permits from the pending read of Parks' map wherever it read
-                        them, keeping the uploaded permits' exact times where both agree
+  PERMITS_FROM_MAP=1    use the permits read fresh at each pending read: each park's permit download
+                        (permits.py) for today on; where a park's download failed, the uploaded
+                        permits plus any the pending read's map shows that they lack
 
   Pending requests (pending.py): PENDING_TIMES (default 05:00,11:00,17:00,23:00 New York; "off"),
   PENDING_DELAY (default 0.5 s), HOME_HOLDERS (the home organisation's holder names on Parks' map)
@@ -70,8 +72,9 @@ HOST = os.environ.get("HOST", "127.0.0.1")   # Railway needs 0.0.0.0; the defaul
 UPLOAD_KEY = os.environ.get("UPLOAD_KEY", "")
 MAX_UPLOAD = 64 * 1024 * 1024
 FILES = {"planner.json": "application/json", "geo.json": "application/json", "logo.png": "image/png"}
-SERVED = {**FILES, "pending.json": "application/json",   # pending.json and record.json are
-          "record.json": "application/json"}             # written here, never uploaded
+SERVED = {**FILES, "pending.json": "application/json",   # pending.json, permits.json and
+          "record.json": "application/json",             # record.json are written here,
+          "permits.json": "application/json"}            # never uploaded
 
 PUBLIC = os.environ.get("PUBLIC_ACCESS", "").strip().lower() in ("1", "true", "yes")
 G_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -228,6 +231,17 @@ def status():
         out["pending"]["file"].update(slots=len(days), first=days[0] if days else None,
                                       last=days[-1] if days else None)
     except Exception:  # noqa: BLE001 — no file yet is a state, not an error
+        pass
+    # The permit download (permits.py): the last attempt, and what the saved permits.json holds,
+    # counts only. `blocked`: Parks refused it, and the page fell back to the uploaded permits.
+    out["permits"] = {"lastRun": {k: v for k, v in (last.get("permits") or {}).items()}}
+    try:
+        with open(os.path.join(DATA, "permits.json")) as f:
+            doc = json.load(f)
+        pk = doc.get("parks") or {}
+        out["permits"]["file"] = {"generatedAt": doc.get("generatedAt"), "rows": len(doc.get("rows") or []),
+                                  "parks": len(pk), "oldestPark": min(pk.values(), default=None)}
+    except Exception:  # noqa: BLE001
         pass
     # The season record (record.py): days written and frozen, and whether every field made it.
     try:

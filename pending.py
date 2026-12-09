@@ -460,8 +460,19 @@ def read_status(data_dir):
 
 
 def run_and_record(data_dir, log=print):
+    # Issued permits first (permits.py: ~200 requests, a few minutes), then the map read.
+    pst = None
+    if not LOCK.locked():
+        import permits
+        try:
+            pst = permits.collect(data_dir, UA, log=log)
+        except Exception as e:  # noqa: BLE001 — never stops the pending read
+            pst = {"error": f"{type(e).__name__}: {e}", "blocked": False}
+            log(f"permits: {pst['error']}")
     st = collect(data_dir, log=log)
     if st.get("error") != "a run is already going":
+        if pst is not None:
+            st["permits"] = pst
         _record(data_dir, st)
     return st
 
