@@ -408,9 +408,14 @@ function groupOfName(n,k){n=(n||'').trim();const g=kgroup(k);
   return 'other'}
 const GOF=new Map();
 // Group of a holder key: an org index, or -1 the home organisation.
-function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,'A');
+// The home organisation's label: the one most of its own permits' holder names carry (Parks files it
+// under more than one name). Never assumed.
+function homeKind(){if(HOMEK!==undefined)return HOMEK;const c={};for(const h of D.held)if(h[6]){const k=HKIND.get(h[4])||(D.orgKinds||[])[h[4]];if(k)c[k]=(c[k]||0)+1}
+  return HOMEK=(Object.entries(c).sort((a,b)=>b[1]-a[1])[0]||[''])[0]}
+let HOMEK;
+function gOf(o){if(o===-1)return groupOfName(CFG.orgFull||ORG,homeKind()||'A');
   if(!GOF.has(o))GOF.set(o,groupOfName(D.orgs[o],HKIND.get(o)||(D.orgKinds||[])[o]||''));return GOF.get(o)}
-const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}`:esc(D.orgs[o])+(gOf(o)==='hidden'?'':ktag(HKIND.get(o)||(D.orgKinds||[])[o]));
+const holderName=o=>o===-1?`${FI} ${esc(CFG.orgFull||ORG)}${ktag(homeKind())}`:esc(D.orgs[o])+(gOf(o)==='hidden'?'':ktag(HKIND.get(o)||(D.orgKinds||[])[o]));
 const holderCol=o=>o===-1?COL.o:GCOL[gOf(o)];
 function groupsHTML(list,tot,hr){const g=new Map();for(const [o,v] of list){const k=gOf(o);g.set(k,(g.get(k)||0)+v.m)}
   // Most hours first, so the list reads as a ranking.
@@ -434,7 +439,7 @@ function renderPast(){const el=$('#pastv');if(!el)return;const P=PAST();
   const byF=new Map();for(const r of se.rows){if(!byF.has(r[0]))byF.set(r[0],[]);byF.get(r[0]).push(r)}
   const fis=[...byF.keys()].filter(fi=>{const f=D.fields[fi],p=D.parks[f.p];return !q||`${p.name} ${f.id} ${BORO[p.boro]||''}`.toLowerCase().includes(q)})
     .sort((a,b)=>D.parks[D.fields[a].p].name.localeCompare(D.parks[D.fields[b].p].name)||D.fields[a].id.localeCompare(D.fields[b].id));
-  const who=r=>r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>`:esc(D.orgs[r[4]])+ktag(HKIND.get(r[4])||(D.orgKinds||[])[r[4]]);
+  const who=r=>r[6]?`<b class="o">${esc(CFG.orgFull||ORG)}</b>${ktag(homeKind())}`:esc(D.orgs[r[4]])+ktag(HKIND.get(r[4])||(D.orgKinds||[])[r[4]]);
   const card=fi=>{const f=D.fields[fi],rows=byF.get(fi).slice().sort((a,b)=>a[1]-b[1]||a[2]-b[2]);
     return `<article class="frow" style="cursor:default"><div><b>${esc(D.parks[f.p].name)} · ${esc(f.id)}</b></div>${rows.map(r=>`<div class="pr"><span class="tmr2">${WD[r[1]]} ${tm(r[2]).toLowerCase()}–${tm(r[3]).toLowerCase()}</span><span>${who(r)}</span><span class="note">${r[5]} wk</span></div>`).join('')}</article>`};
   el.innerHTML=head+`<div class="row" style="margin-top:12px"><div class="tg">${P.map((x,i)=>`<button data-pse="${i}" aria-pressed="${i===pastSel}">${esc(x.name)}</button>`).join('')}</div></div>
@@ -597,7 +602,7 @@ function index(){
   for(const h of D.held){const t=(h[2]+h[3])/2,k=(kindFD.get(h[0]*1000+h[1])||[]).find(k=>k[2]<=t&&k[3]>t);
     if(k&&k[4]){tally(ht,h[4],k[4],h[3]-h[2]);if(k[4]!=='C')tally(ft,h[0],k[4],h[3]-h[2])}}
   const top=c=>Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0];
-  HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
+  HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));HOMEK=undefined;
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
 const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:9,wk9d:true,mk:false,days:[2],pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
