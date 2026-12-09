@@ -755,7 +755,7 @@ function weeksLine(w){
     if(st==='h'){const v=add('h','Booked',x.d,null,COL.h);for(const h of x.held)v.names.set(D.orgs[h[4]],1);continue}
     if(st==='q'){const v=add('q','Pending request',x.d,null,COL.q);for(const q of x.pend)v.names.set(q[6]||(q[5]?'#'+q[5]:''),1);continue}
     // Footy's weeks also name anyone else holding part of the slot.
-    if(st==='o'||st==='p'){const v=add(st,ORG+(st==='o'?' approved':' pending'),x.d,null,COL[st]);for(const h of x.held)if(!h[6])v.names.set('also '+D.orgs[h[4]],1);continue}
+    if(st==='o'||st==='p'){const v=add(st,ORG+(st==='o'?' approved':' pending'),x.d,null,COL[st]);for(const h of x.held)if(!h[6])v.names.set(D.orgs[h[4]],1);continue}
     if(st==='d'){add('d','Dark after dusk, no lights',x.d,x.dk,COL.d);continue}
     if(x.works.length){add('w','Closed for works',x.d,null,COL.x);continue}
     // Closed for part of the slot: Parks' hours start later or end sooner than the slot.
@@ -768,7 +768,7 @@ function weeksLine(w){
   const rows=[...g].filter(([k])=>k!=='f'||nf<n).sort((a,b)=>(a[0]==='f'?-1:b[0]==='f'?1:b[1].ds.length-a[1].ds.length)).map(([k,v])=>{
     const lab=v.ts.length?(k==='d'?`${v.lab} (${rng(v.ts)})`:`${v.lab} ${rng(v.ts)}`):v.lab;
     const who=[...v.names.keys()].filter(Boolean).slice(0,3);
-    return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} wk</b> ${esc(lab)}${who.length?` <span class="note">· ${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''} <span class="note">· ${span(v.ds)}</span></li>`}).join('');
+    return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} wk</b> ${esc(lab)}${who.length?` <span class="note">· ${k==='o'||k==='p'?'also ':''}${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''} <span class="note">· ${span(v.ds)}</span></li>`}).join('');
   return `<div class="line"><span class="st ${nf===n?'f':nf?'f':'x'}">${nf?'◷ ':''}${head}</span></div>${rows&&nf<n?`<ul class="wkwhy">${rows}</ul>`:''}`}
 function holderFn(w){ // most common holder in a segment, across the given days
   return i=>{const t=D0+i*SEG+7,c={};for(const x of w)for(const h of x.allHeld)if(h[2]<=t&&h[3]>t){const n=D.orgs[h[4]];c[n]=(c[n]||0)+1}
@@ -820,7 +820,7 @@ function rowHTML(r){
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span class="p">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
-  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):weeksLine(r.w)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
+  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):weeksLine(r.w)}
   ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}
   ${D.pendingDoc&&n?(m=>m.size?`<p class="pqline sm"><i></i><b>${reqs(m.size)}</b> <span class="note">in the ${state.mode==='now'?'time':'days and hours'} shown · ${[...m].slice(0,4).map(([k,v])=>esc(v||(typeof k==='number'||/^\d+$/.test(k)?'#'+k:'name not published'))).join(', ')}${m.size>4?'…':''}</span></p>`:'')(new Map(r.w.flatMap(x=>(x.pend||[]).map(q=>[q[5]||`${q[1]}:${q[2]}`,q[6]||''])))):''}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
