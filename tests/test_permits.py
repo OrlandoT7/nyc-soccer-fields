@@ -29,6 +29,13 @@ class Permits(unittest.TestCase):
         self.assertEqual(permits.classify(404, ""), "empty")
         self.assertEqual(permits.classify(200, "  \n"), "empty")
 
+    def test_parks_no_usage_note_is_no_permits_and_nothing_else_is(self):
+        note = '"Field and Court Usage Report for Banneker Playground"\n"There is no field usage information for this park."\n'
+        self.assertEqual(permits.classify(200, note), "empty")
+        self.assertEqual(permits.classify(200, note.replace("There is no", "There is")), "failed")
+        self.assertEqual(permits.classify(200, '"Field and Court Usage Report for X"\n'), "failed")
+        self.assertEqual(permits.classify(202, note), "refused")
+
     def test_rows_follow_the_planner_build(self):
         body = HEAD + ROW + ROW + (
             '"12/14/2026 9:00 p.m.","12/15/2026 1:00 a.m.","Soccer-01","Miscellaneous","Turf Construction","",'

@@ -16,7 +16,7 @@ read starts with the parks holding a priority field, then the parks answered lon
 along in turn. Where a park's download is newer than planner.json's permits (its scrapedAt), the
 page takes that park's permits from today on from these rows (Orlando, 2026-12-09: permits as fresh
 as the pending read, without the Mac): a permit gone from the download has been cancelled, and its
-hours are free. Any other park keeps planner.json's. A 404 or a blank spreadsheet is a park with no
+hours are free. Any other park keeps planner.json's. A 404, a blank spreadsheet or Parks' "no field usage" note (no_usage) is a park with no
 permits, as Parks' own page warns and the Mac's download (pnr-scraper) reads it. Rows follow planner.json's build (pnr-scraper build_planner_data.py): `type` is the
 sport or event type, or the event name where the type is blank or "Miscellaneous" (Parks files
 closures that way); `holder` is "Holder not published" where Parks gives none; an end past midnight
@@ -60,6 +60,18 @@ def fetch(code, ua, timeout=30):
         return 0, ""
 
 
+def no_usage(body):
+    """Parks' own answer for a park with no permits, as Railway is given it (2026-12-09, all 54
+    such parks): a title line and a note, no permit list.
+        "Field and Court Usage Report for Banneker Playground"
+        "There is no field usage information ..."
+    Read strictly, so nothing else can pass for "no permits": short, that title first, that
+    note, and no "Start" header anywhere."""
+    text = body.strip()
+    return (len(text) < 1000 and text.startswith('"Field and Court Usage Report for ')
+            and "There is no field usage" in text and '"Start"' not in text)
+
+
 def classify(status, body):
     """ok (Parks' spreadsheet), empty (a park with no permits: 404 or a blank answer), refused (the
     bot protection, or no answer at all) or failed. A challenge page is never "no permits"."""
@@ -69,6 +81,8 @@ def classify(status, body):
         return "empty"
     if status == 200 and body.lstrip().startswith('"Start"'):
         return "ok"
+    if status == 200 and no_usage(body):
+        return "empty"
     if status == 200 and "<html" in body[:500].lower():
         return "refused"
     return "failed"
