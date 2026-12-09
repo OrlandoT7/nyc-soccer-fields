@@ -495,9 +495,9 @@ function index(){
   HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,mkFrom:'',mkTo:'',mkDates:[],pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,mkFrom:'',mkTo:'',pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
 let state;
-function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;if(!Array.isArray(t.mkDates))t.mkDates=[];t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
+function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;delete t.mkDates;t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
 function range(){
   if(state.season>=0&&D.seasons[state.season]){const s=D.seasons[state.season];return [parseD(s.start),parseD(s.end),s.name]}
@@ -689,8 +689,7 @@ const mkSpan=()=>[Math.max(D0,state.s-MK_SHIFT),Math.min(D1,state.e+MK_SHIFT)];
 function mkRange(){const t=Math.max(0,todayIdx()),last=D.dusk.length-1;
   const a=state.mkFrom?dayIdx(parseD(state.mkFrom)):t,b=state.mkTo?dayIdx(parseD(state.mkTo)):a+20;
   return [Math.max(0,Math.min(a,last)),Math.max(0,Math.min(b,last))]}
-function mkDays(){if(state.mkDates.length)return [...new Set(state.mkDates.map(x=>dayIdx(parseD(x))))].filter(d=>d>=0&&d<D.dusk.length).sort((a,b)=>a-b);
-  const [a,b]=mkRange(),out=[];for(let d=a;d<=b;d++)out.push(d);return out}
+function mkDays(){const [a,b]=mkRange(),out=[];for(let d=a;d<=b;d++)out.push(d);return out}
 // The block on date d nearest the picked start, widened within the span while free; else the picked hours.
 function mkBlock(fi,d){const L=mkLen(),[ws,we]=mkSpan(),x=dayOf(fi,d,[state.s,state.e]);
   const ok=(a,b)=>{for(let t=a;t<b;t+=SEG)if(x.segs[segIdx(t)]!=='f')return false;return true};
@@ -829,16 +828,15 @@ function heroPill(){
   if(state.mine){let ap=0,pe=0;for(const r of res)for(const g of r.fg)g.st==='Approved'?ap+=g.dates.length:pe+=g.dates.length;
     return `${FI}${ORG} holds time on ${res.length} fields${esc(where)} in ${res.parks.length} parks, ${esc(name)}: ${ap} approved dates, ${pe} pending`}
   if(state.mk){const [ws,we]=mkSpan(),any=res.filter(r=>r.nf>0).length;
-    return `${dot}${any} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free within ${tm(ws)}–${tm(we)} on at least one of ${n} make-up date${n===1?'':'s'}`}
+    return `${dot}${any} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free within ${tm(ws)}–${tm(we)} ${n===1?`on ${fmt(dateOf(res.dates[0]))}`:`on at least one of ${n} make-up dates`}`}
   if(state.mode==='now')return `${dot}${every} of ${res.allCount} fields${esc(where)} have no permit right now, ${tm(nowMin())}`;
   if(state.mode==='all')return `${dot}${every} of ${res.allCount} fields${esc(where)} have a free hour every ${DAYL[state.day]}${state.day>0&&state.day<6?' from 6 PM':''}, ${esc(name)}`;
   {const [ws,we]=mkSpan();return `${dot}${every} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free at the same time every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)} or up to an hour either way, ${esc(name)}`}
   return `${dot}${every} of ${res.allCount} fields${esc(where)} are free every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
 }
-// Make-ups: a date window, or exact dates added one at a time (these win over the window).
+// Make-ups: every day from-to, as Custom dates but any weekday; one date is from = to.
 function mkControls(){const [a,b]=mkRange(),lim=`min="${D.rangeStart}" max="${D.rangeEnd}"`;
-  const ex=state.mkDates.length?`<div class="chips">${[...state.mkDates].sort().map(x=>`<button class="chip sm" data-mkrm="${esc(x)}" aria-label="Remove ${esc(fmt(parseD(x)))}">${esc(fmt(parseD(x)))} ✕</button>`).join('')}<button class="lnk" id="mkclr">Use a date range instead</button></div>`:'';
-  return `<div class="seg">${state.mkDates.length?'':`<input type="date" id="mkfrom" aria-label="Make-ups from" ${lim} value="${iso(dateOf(a))}"><input type="date" id="mkto" aria-label="Make-ups to" ${lim} value="${iso(dateOf(b))}">`}<label class="note" style="display:flex;align-items:center;gap:6px">${state.mkDates.length?'Add a date':'or pick dates'}<input type="date" id="mkadd" aria-label="Add a make-up date" ${lim}></label></div>${ex}<span class="note">Any day of the week</span>`}
+  return `<div class="seg"><input type="date" id="mkfrom" aria-label="Make-ups from" ${lim} value="${iso(dateOf(a))}"><input type="date" id="mkto" aria-label="Make-ups to" ${lim} value="${iso(dateOf(b))}"></div><span class="note">Every day in between, any day of the week</span>`}
 function controls(){
   const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${!state.mk&&state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${!state.mk&&state.season<0}">Custom dates</button><button id="mk" aria-pressed="${state.mk}" title="Find a few make-up dates: any day of the week, up to an hour either side of your hours">Make-ups</button>`;
   const times=[];for(let m=D0;m<=D1;m+=30)times.push(m);   // the hours Parks' data covers
@@ -911,7 +909,7 @@ function listHTML(){
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
-  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n} date${n===1?'':'s'}${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -1533,8 +1531,6 @@ document.addEventListener('click',e=>{
   if(t.dataset.mode){state.mode=t.dataset.mode;sel=null;update();return}
   if(t.dataset.season!==undefined){state.season=+t.dataset.season;state.mk=false;update()}
   else if(t.id==='mk'){state.mk=true;update()}
-  else if(t.dataset.mkrm!==undefined){state.mkDates=state.mkDates.filter(x=>x!==t.dataset.mkrm);update()}
-  else if(t.id==='mkclr'){state.mkDates=[];update()}
   else if(t.dataset.day!==undefined){state.day=+t.dataset.day;update()}
   else if(t.dataset.boro!==undefined){state.boro=state.boro===t.dataset.boro?'':t.dataset.boro;state.nb='';update()}
   else if(t.dataset.nb!==undefined){state.nb=state.nb===t.dataset.nb?'':t.dataset.nb;update()}
@@ -1574,7 +1570,6 @@ document.addEventListener('change',e=>{
   else if(t.id==='sf')state.surf=t.value;
   else if(t.id==='mkfrom'){state.mkFrom=t.value;if(state.mkTo&&state.mkTo<t.value)state.mkTo=t.value}
   else if(t.id==='mkto'){state.mkTo=t.value;if(state.mkFrom&&state.mkFrom>t.value)state.mkFrom=t.value}
-  else if(t.id==='mkadd'){if(t.value&&!state.mkDates.includes(t.value))state.mkDates=[...state.mkDates,t.value].sort()}
   else if(t.id==='from')state.from=t.value||D.rangeStart;
   else if(t.id==='to')state.to=t.value||D.rangeEnd;
   else if(t.id==='mp')state.minPc=+t.value;
