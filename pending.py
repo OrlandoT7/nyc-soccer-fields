@@ -15,7 +15,15 @@ Parks map id (`sys`), for every week planner.json covers, and writes pending.jso
 
     {"generatedAt": ..., "homeThrough": "YYYY-MM-DD", "coverageThrough": "YYYY-MM-DD",
      "slots": [[sys, "YYYY-MM-DD", startMinute, endMinute, home, requestNumber, kind, holder], ...],
-     "kinds": [[sys, "YYYY-MM-DD", startMinute, endMinute, kind], ...]}
+     "kinds": [[sys, "YYYY-MM-DD", startMinute, endMinute, kind, permitNumber, holder, home, overlap], ...],
+     "readWeeks": ["YYYY-MM-DD", ...], "missed": [[sys, "YYYY-MM-DD"], ...]}
+
+`kinds` is every issued permit the map shows, so the page can take issued permits from the map too
+(Orlando, 2026-12-09: permits and pending requests update together, without the Mac). `overlap` is
+1 where the permit is on an overlapping field (a full pitch over its halves), which the page draws
+from that field's own row. `readWeeks` are the first days of the weeks (seven days each) read with
+holders, for every field but the field-weeks in `missed` (refused twice, or awaiting the retry):
+those, and every day in no read week, keep the downloaded permits.
 
 `kind` is Parks' map permit type: "Y" Sport - Youth, "A" Sport - Adult, "C" Construction, any
 other type as Parks spells it. `kinds` holds it for issued permits, which the issued-permit
@@ -31,7 +39,8 @@ since slots carry these two fields; past it the page falls back to its own list 
 A run that Parks refuses three times in a row stops and keeps the previous pending.json.
 
 Environment
-  PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,14:00,19:00); "off" disables
+  PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,11:00,17:00,23:00: every six hours
+                    from 5 am, Orlando 2026-12-09); "off" disables
   PENDING_DELAY     seconds between requests (default 0.5)
   HOME_HOLDERS      comma-separated holder names of the home organisation, as Parks' map spells
                     them ("Our Club"): their slots are marked as the home organisation's
@@ -104,30 +113,36 @@ def kind_code(permit_type):
     return KIND_CODES.get(t, t)
 
 
-def issued_kinds(doc):
-    """[(start_unix, permit_number, kind)] for in-season half hours of issued permits."""
+def issued_kinds(doc, home=frozenset()):
+    """[(start_unix, permit_number, kind, holder, is_home, overlap)] for in-season half hours of
+    issued permits."""
     out = []
     for ts, v in (doc.get("availability") or {}).items():
         if isinstance(v, dict) and v.get("in_season") and v.get("is_issued") is True:
-            out.append((int(ts), v.get("permit_number") or "", kind_code(v.get("permit_type"))))
+            who = " ".join(str(v.get("permit_holder") or "").split())
+            out.append((int(ts), v.get("permit_number") or "", kind_code(v.get("permit_type")), who,
+                        who.lower() in home, bool(v.get("permit_is_for_overlapping_field"))))
     return out
 
 
 def kind_blocks(sysid, half_hours):
-    """Merge consecutive half hours of one issued permit into [sys, date, start, end, kind]."""
+    """Merge consecutive half hours of one issued permit into
+    [sys, date, start, end, kind, permit_number, holder, home, overlap]."""
     rows, cur = [], None
-    for ts, num, kind in sorted(set(half_hours), key=lambda x: (str(x[1]), x[0])):
+    hh = [tuple(x) + ("", False, False)[len(x) - 3:] if len(x) < 6 else tuple(x) for x in half_hours]
+    for ts, num, kind, who, mine, ov in sorted(set(hh), key=lambda x: (str(x[1]), x[0])):
         if cur and cur[2] == ts and cur[3] == num:
             cur[2] = ts + SLOT
         else:
             cur and rows.append(cur)
-            cur = [ts, ts, ts + SLOT, num, kind]
+            cur = [ts, ts, ts + SLOT, num, kind, who, mine, ov]
     cur and rows.append(cur)
     out = []
-    for a, _, b, _, kind in rows:
+    for a, _, b, num, kind, who, mine, ov in rows:
         s, e = ny(a), ny(b)
         end = 1440 if e.date() != s.date() else e.hour * 60 + e.minute
-        out.append([sysid, s.date().isoformat(), s.hour * 60 + s.minute, end, kind])
+        out.append([sysid, s.date().isoformat(), s.hour * 60 + s.minute, end, kind, num, who,
+                    1 if mine else 0, 1 if ov else 0])
     return out
 
 
@@ -219,12 +234,23 @@ def _covered(data_dir):
 def _read_kinds(data_dir):
     try:
         with open(os.path.join(data_dir, "pending.json")) as f:
-            return [x for x in json.load(f).get("kinds", []) if isinstance(x, list) and len(x) == 5]
+            return [x for x in json.load(f).get("kinds", []) if isinstance(x, list) and len(x) in (5, 9)]
     except (OSError, ValueError, AttributeError):
         return []
 
 
-def _write(data_dir, slots, partial=None, home_through="", coverage="", kinds=None):
+def _read_issued(data_dir):
+    """(readWeeks, missed) of the saved pending.json: where it read issued permits with holders."""
+    try:
+        with open(os.path.join(data_dir, "pending.json")) as f:
+            doc = json.load(f)
+        return ([x for x in doc.get("readWeeks", []) if isinstance(x, str)],
+                [x for x in doc.get("missed", []) if isinstance(x, list) and len(x) == 2])
+    except (OSError, ValueError, AttributeError):
+        return [], []
+
+
+def _write(data_dir, slots, partial=None, home_through="", coverage="", kinds=None, issued=None):
     """pending.json, atomically. `partial`: the last date this run has re-read so far.
     `home_through`: the last date whose slots carry the home organisation's mark."""
     doc = {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "slots": slots}
@@ -236,6 +262,8 @@ def _write(data_dir, slots, partial=None, home_through="", coverage="", kinds=No
         doc["coverageThrough"] = coverage
     if kinds is not None:
         doc["kinds"] = kinds
+    if issued is not None:
+        doc.update(readWeeks=issued[0], missed=issued[1])
     fd, tmp = tempfile.mkstemp(dir=data_dir, prefix=".pending-")
     with os.fdopen(fd, "w") as f:
         json.dump(doc, f, separators=(",", ":"))
@@ -280,7 +308,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
         old, old_home = _read_slots(data_dir) if save else ([], "")
         old_cover = _covered(data_dir) if save else ""
         old_kinds = _read_kinds(data_dir) if save else []
-        ptypes = []
+        o_weeks, o_missed = _read_issued(data_dir) if save else ([], [])
+        ptypes, missed, read_weeks = [], [], []
         import record  # the season record rides on the same answers (record.py)
         rec = record.load(data_dir) if save else {}
         R_ = {"dirty": False}
@@ -293,6 +322,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             weeks = [w for w in weeks if w.isoformat() > resume]
             slots.extend(x for x in old if x[1] <= resume)
             ptypes.extend(x for x in old_kinds if x[1] <= resume)
+            # The weeks before the resume were read by this read: with holders only where it says so.
+            read_weeks.extend(x for x in o_weeks if x <= resume)
+            missed.extend(x for x in o_missed if x[1] <= resume)
             st["resumedAfter"] = resume
             log(f"pending: resuming after {resume}, {len(weeks)} weeks to go")
         PROGRESS.clear()
@@ -300,6 +332,15 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                         weeksDone=done_weeks, weeks=done_weeks + len(weeks))
         if resume and done_weeks:
             PROGRESS["resumedAfter"] = resume
+
+        def issued_now(through, final=False):
+            """The weeks read with holders so far, and the last read's weeks that start after them."""
+            # Until its retry, a field-week refused once is missed too: never read as "no permits".
+            now = missed + ([] if final else [[sy, w.isoformat()] for sy, w in retry])
+            if final:
+                return sorted(set(read_weeks)), sorted(now)
+            return (sorted(set(read_weeks + [x for x in o_weeks if x > through])),
+                    sorted(now + [x for x in o_missed if x[1] > through]))
 
         def one(sysid, w, attempt):
             """Read one field-week. Returns an error string when the run must stop."""
@@ -312,7 +353,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 S["refused"] = 0
                 doc = json.loads(body)
                 slots.extend(blocks(sysid, unissued(doc, home)))
-                ptypes.extend(kind_blocks(sysid, issued_kinds(doc)))
+                ptypes.extend(kind_blocks(sysid, issued_kinds(doc, home)))
                 if save and record.update(rec, sysid, doc, fetched, home):
                     R_["dirty"] = True
             else:
@@ -324,6 +365,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                     retry.append((sysid, w))
                 else:
                     st["failures"] += 1
+                    missed.append([sysid, w.isoformat()])
                 if S["refused"] >= 3 or len(retry) + st["failures"] > max(20, len(systems) * len(weeks) // 20):
                     return f"stopped after {st['requests']} requests: {S['last_bad']}"
             time.sleep(delay)
@@ -340,6 +382,7 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                     log(f"pending: {err} {kinds}")
                     return st
             PROGRESS["weeksDone"] = done_weeks + wi + 1
+            read_weeks.append(w.isoformat())
             if save and R_["dirty"]:
                 record.save(data_dir, rec)
                 R_["dirty"] = False
@@ -348,7 +391,8 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
                 keep = [x for x in old if x[1] > through]
                 kkeep = [x for x in old_kinds if x[1] > through]
                 _write(data_dir, sorted(slots + keep, key=str), kinds=sorted(ptypes + kkeep, key=str), partial=through,
-                       home_through=max(through, old_home), coverage=max(through, old_cover))
+                       home_through=max(through, old_home), coverage=max(through, old_cover),
+                       issued=issued_now(through))
         todo, retry = retry, []
         if todo:
             time.sleep(10)
@@ -365,7 +409,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
             st["lastFailure"] = last_bad
         if save:
             last = (weeks[-1] + timedelta(days=6)).isoformat()
-            _write(data_dir, sorted(slots, key=str), home_through=last, coverage=last, kinds=sorted(ptypes, key=str))
+            # A field-week refused at the first try and read at the second is not missed.
+            _write(data_dir, sorted(slots, key=str), home_through=last, coverage=last, kinds=sorted(ptypes, key=str),
+                   issued=issued_now(last, final=True))
         else:
             st["sample"] = sorted(slots, key=str)[:10]
         log(f"pending: {st['requests']} requests, {st['failures']} still failed after a retry, "
@@ -431,7 +477,7 @@ def next_run(now, times):
 
 
 def start_timer(data_dir, log=print):
-    spec = os.environ.get("PENDING_TIMES", "05:00,14:00,19:00").strip()
+    spec = os.environ.get("PENDING_TIMES", "05:00,11:00,17:00,23:00").strip()
     if spec.lower() in ("off", "0", "no", ""):
         log("pending: timer off")
         return

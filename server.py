@@ -37,8 +37,10 @@ Environment
   HOME_ORG_FULL         its full name, used in the permit holder list
   HOME_SOURCE           one line on where its requests come from, shown under the title
   CITY_TILES=0          leave out the streets and 3D buildings (tiles.openfreemap.org)
+  PERMITS_FROM_MAP=1    take issued permits from the pending read of Parks' map wherever it read
+                        them, keeping the uploaded permits' exact times where both agree
 
-  Pending requests (pending.py): PENDING_TIMES (default 05:00,14:00,19:00 New York; "off"),
+  Pending requests (pending.py): PENDING_TIMES (default 05:00,11:00,17:00,23:00 New York; "off"),
   PENDING_DELAY (default 0.5 s), HOME_HOLDERS (the home organisation's holder names on Parks' map)
 """
 import base64
@@ -90,6 +92,8 @@ def config():
          "orgFull": os.environ.get("HOME_ORG_FULL", "").strip(), "source": os.environ.get("HOME_SOURCE", "").strip()}
     if os.environ.get("CITY_TILES", "").strip().lower() in ("0", "false", "no"):
         c["cityTiles"] = False      # streets and buildings come from tiles.openfreemap.org
+    if os.environ.get("PERMITS_FROM_MAP", "").strip().lower() in ("1", "true", "yes"):
+        c["permitsFromMap"] = True
     if os.path.exists(os.path.join(DATA, "logo.png")):
         c["logo"] = "logo.png"
     return c

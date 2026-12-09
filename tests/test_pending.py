@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import tempfile
 import unittest
 from datetime import datetime, timezone
 
@@ -101,7 +102,10 @@ class Pending(unittest.TestCase):
                 self.assertTrue(st["ok"], st)
                 self.assertEqual(st["failureKinds"], {"server_error 500": 1})
                 with open(d + "/pending.json") as f:
-                    self.assertEqual(json.load(f)["kinds"], [["S", "2026-12-09", 1140, 1170, "Y"]])
+                    doc = json.load(f)
+                    self.assertEqual(doc["kinds"], [["S", "2026-12-09", 1140, 1170, "Y", 1, "", 0, 0]])
+                    # Refused once, read at the retry: read, not missed.
+                    self.assertEqual((doc["readWeeks"], doc["missed"]), (["2026-12-08"], []))
         finally:
             pending.targets, pending.fetch = saved
 
@@ -115,9 +119,40 @@ class Pending(unittest.TestCase):
             str(a + 7200): {"in_season": True, "is_issued": False, "permit_number": 4, "permit_type": "Sport - Youth"},
         }}
         got = pending.kind_blocks("S", pending.issued_kinds(doc))
-        self.assertEqual(sorted(got, key=str), sorted([["S", "2026-12-16", 1140, 1200, "A"], ["S", "2026-12-16", 1200, 1230, "Y"],
-                                                       ["S", "2026-12-16", 1230, 1260, "Special Event"]], key=str))
+        self.assertEqual(sorted(got, key=str), sorted([["S", "2026-12-16", 1140, 1200, "A", 1, "", 0, 0], ["S", "2026-12-16", 1200, 1230, "Y", 2, "", 0, 0],
+                                                       ["S", "2026-12-16", 1230, 1260, "Special Event", 3, "", 0, 0]], key=str))
         self.assertEqual(pending.unissued(doc)[0][3], "Y")
+
+    def test_issued_permits_keep_holder_home_and_overlap(self):
+        a = ts(2026, 12, 16, 19, 0, -5)
+        doc = {"availability": {
+            str(a): {"in_season": True, "is_issued": True, "permit_number": 7, "permit_type": "Sport - Adult",
+                     "permit_holder": "Our  Club"},
+            str(a + 1800): {"in_season": True, "is_issued": True, "permit_number": 7, "permit_type": "Sport - Adult",
+                            "permit_holder": "Our  Club"},
+            str(a + 3600): {"in_season": True, "is_issued": True, "permit_number": 8, "permit_type": "Sport - Youth",
+                            "permit_holder": "Them FC", "permit_is_for_overlapping_field": True},
+        }}
+        got = pending.kind_blocks("S", pending.issued_kinds(doc, frozenset({"our club"})))
+        self.assertEqual(sorted(got, key=str), sorted([["S", "2026-12-16", 1140, 1200, "A", 7, "Our Club", 1, 0],
+                                                       ["S", "2026-12-16", 1200, 1230, "Y", 8, "Them FC", 0, 1]], key=str))
+
+    def test_a_field_week_refused_twice_is_missed_never_empty(self):
+        from datetime import date
+        calls = []
+        saved = (pending.targets, pending.fetch)
+        pending.targets = lambda d: (["A", "B"], [date(2026, 12, 8)])
+        pending.fetch = lambda sysid, w, timeout=30: (calls.append(sysid) or ((500, "") if sysid == "B" else (200, '{"availability":{}}')))
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.collect(d, delay=0, log=lambda *a: None)
+                self.assertTrue(st["ok"], st)
+                with open(d + "/pending.json") as f:
+                    doc = json.load(f)
+                self.assertEqual(doc["missed"], [["B", "2026-12-08"]])
+                self.assertEqual(doc["readWeeks"], ["2026-12-08"])
+        finally:
+            pending.targets, pending.fetch = saved
 
     def test_refusals_never_read_as_nothing_pending(self):
         self.assertEqual(pending.classify(403, ""), "refused")

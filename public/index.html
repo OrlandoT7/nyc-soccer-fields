@@ -425,7 +425,7 @@ let pastSel=-1,pastQ='';
 function renderPast(){const el=$('#pastv');if(!el)return;const P=PAST();
   const head=`<section class="hero"><h2 class="h1">Past seasons</h2><p class="note" style="max-width:64ch">Who held every field, week by week, in each finished NYC Parks season: approved permits only, weekdays from 5 pm to close and weekends all day.</p>
   <details class="note" style="max-width:64ch"><summary style="cursor:pointer">How this is recorded</summary>
-  <p>NYC Parks doesn't publish the past: its map only answers for today and the days ahead, and its permit list drops each day once it's over. So this site reads Parks' map for every field three times a day, at 5 am, 2 pm and 7 pm, weekends included, and writes down who holds each half hour.</p>
+  <p>NYC Parks doesn't publish the past: its map only answers for today and the days ahead, and its permit list drops each day once it's over. So this site reads Parks' map for every field every six hours, at 5 am, 11 am, 5 pm and 11 pm, weekends included, and writes down who holds each half hour.</p>
   <p>Each half hour keeps the last answer Parks gave before it began, so it shows whoever held the permit at that time. Once the half hour starts nothing can change it, and a day is final once it's over. If a read fails, the answer before it stands.</p>
   <p>Recorded from Parks' map since Wed 9 Dec 2026. Winter 2027's first days, Tue 1 – Tue 8 Dec, come from Parks' permit list as it stood the last time each park was read before that day.</p></details>`;
   if(!P.length){el.innerHTML=head+`<p class="edge note" style="margin-top:14px">Starts with Winter 2027. Once it ends on Wed 31 Mar 2027, it is recorded here.</p></section>`;return}
@@ -468,6 +468,45 @@ async function getJSON(url,label){
   const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
   return JSON.parse(new TextDecoder().decode(buf));
 }
+// Issued permits from Parks' map (config permitsFromMap; Orlando, 2026-12-09): on every field-day the
+// pending read covered, a permit the map shows that the download lacks is added, at the map's half
+// hours. Downloaded permits all stand with their exact times: the map can miss a real one (Footy's
+// approved St. Vartan permit 984954, absent from the map on 2026-12-09), so it never removes one.
+// Days the read missed keep the download alone.
+const normName=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function sameHolder(org,who){const a=normName(org),b=normName(who);
+  if(!b)return true;   // the map names nobody: nothing to contradict
+  if(a==='holdernotpublished'&&b==='individual')return true;   // the download hides a person's name
+  return a===b||(a.length>3&&b.length>3&&(a.includes(b)||b.includes(a)))}
+function mergeIssued(doc,bySys,day){
+  const out={read:0,added:0,addedMin:0};
+  const weeks=(doc.readWeeks||[]).map(day);if(!weeks.length)return out;
+  const last=day(D.rangeEnd),read=new Set();for(const w of weeks)for(let d=w;d<w+7;d++)if(d>=0&&d<=last)read.add(d);
+  const miss=new Map();for(const [sy,w] of doc.missed||[]){const fi=bySys.get(sy);if(fi===undefined)continue;if(!miss.has(fi))miss.set(fi,[]);miss.get(fi).push(day(w))}
+  const isRead=(fi,d)=>read.has(d)&&!(miss.get(fi)||[]).some(w=>d>=w&&d<w+7);
+  const api=new Map(),put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
+  for(const k of doc.kinds||[]){if(k.length<9||k[8])continue;   // an overlapping field's permit: drawn from that field
+    const fi=bySys.get(k[0]),d=day(k[1]);if(fi===undefined||d<0||d>last||!isRead(fi,d))continue;
+    put(api,fi*1000+d,{s:k[2],e:k[3],kind:k[4],who:k[6]||'',home:k[7]})}
+  // Downloaded permits, this field's and the ground it shares (a full pitch and its halves).
+  const csv=new Map();for(const h of D.held)put(csv,h[0]*1000+h[1],h);
+  const orgIx=new Map(D.orgs.map((o,i)=>[o,i])),typeIx=new Map(D.types.map((t,i)=>[t,i]));
+  const ix=(m,arr,v,extra)=>{if(!m.has(v)){m.set(v,arr.length);arr.push(v);extra&&extra()}return m.get(v)};
+  const TYPE={Y:'Sport - Youth',A:'Sport - Adult',C:'Construction'};
+  const f30=m=>Math.floor(m/30)*30,c30=m=>Math.ceil(m/30)*30;
+  const add=[];
+  for(const [key,bs] of api){const fi=Math.floor(key/1000),d=key%1000;out.read++;
+    const L=LINK_OF(fi),rows=[fi,...L].flatMap(f=>csv.get(f*1000+d)||[]);
+    for(const b of bs){let parts=[[b.s,b.e]];
+      for(const h of rows){if(!sameHolder(D.orgs[h[4]],b.who))continue;const a=f30(h[2]),z=c30(h[3]);
+        parts=parts.flatMap(([p,q])=>z<=p||a>=q?[[p,q]]:[...(a>p?[[p,a]]:[]),...(z<q?[[z,q]]:[])])}
+      for(const [p,q] of parts){if(q<=p)continue;const who=b.who||'Holder not published';
+        add.push([fi,d,p,q,ix(orgIx,D.orgs,who,()=>D.orgKinds&&D.orgKinds.push('')),ix(typeIx,D.types,TYPE[b.kind]||b.kind||'Permit'),b.home?1:0,'']);out.added++;out.addedMin+=q-p}}}
+  D.held=D.held.concat(add);
+  out.at=doc.generatedAt;return out}
+// The fields sharing ground with fi (A/B halves and their full pitch), before index() builds LINK.
+function LINK_OF(fi){const f=D.fields[fi],id=f.id,out=[];
+  D.fields.forEach((g,i)=>{if(i===fi||g.p!==f.p)return;if(g.id===id.slice(0,-1)&&/[AB]$/.test(id)||id===g.id.slice(0,-1)&&/[AB]$/.test(g.id))out.push(i)});return out}
 function index(){
   base=parseD(D.rangeStart);byFD=new Map();heldFD=new Map();oursFD=new Map();
   const put=(m,k,v)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
@@ -894,7 +933,7 @@ function mineWeekHTML(){
 function listHTML(){
   const [,,name]=range(),n=res.dates.length;
   const legend=`<span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span>${HAS?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span>`:''}${D.pending.length?`<span class="key"><i class="sw" style="background:${COL.q}"></i>Pending requests</span>`:''}<span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span><span class="key"><i class="sw c x"></i>Closed</span>`;
-  const sc=new Date(D.scrapedAt);
+  const sc=permitTime();
   let body='';
   if(state.mine&&!res.parks.length)body=`<div class="empty">No ${ORG} permits or requests match in these dates.</div>`;
   else if(!n&&!state.mine)body=`<div class="empty">No ${state.mk?'dates':DAYL[state.day]+'s'} fall in these dates${state.mk&&state.season>=0?' from today on':''}.</div>`;
@@ -906,7 +945,7 @@ function listHTML(){
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
-  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>${mapLive()?'Permits read from NYC Parks’ map':'Permits downloaded from NYC Parks'} ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -982,17 +1021,20 @@ const todayIdx=()=>{const n=new Date();n.setHours(0,0,0,0);return dayIdx(n)};
 // The banner on both pages: when the permits were downloaded from NYC Parks (the sweep), not when the
 // file was rebuilt, so a later rebuild of old data cannot look fresh. Re-drawn every minute so
 // "2 hours ago" stays true on a page left open. Amber past a day and a half: the sweep has stopped.
+// When permits come from the map read, they are as new as that read; else as the download.
+const mapLive=()=>!!(D.mapMerge&&D.mapMerge.read&&D.pendingDoc&&D.pendingDoc.generatedAt);
+const permitTime=()=>mapLive()?new Date(D.pendingDoc.generatedAt):new Date(D.scrapedAt);
 function freshBanner(){
   // scrapedAt is New York wall time without an offset; borrow generatedAt's, else read it as local.
   const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0];
   const at=v=>new Date(/[+-]\d\d:\d\d$|Z$/.test(v)?v:v+off);
-  const sc=at(D.scrapedAt),sf=D.scrapedFrom?at(D.scrapedFrom):sc;
+  const live=mapLive(),dl=at(D.scrapedAt),sc=live?new Date(D.pendingDoc.generatedAt):dl,sf=live?sc:D.scrapedFrom?at(D.scrapedFrom):sc;
   // A sweep can take two mornings (it resumes where a blocked one stopped): name both days.
   const span=sf.toDateString()!==sc.toDateString();
   const age=(Date.now()-sc)/36e5,clk=t=>tm(t.getHours()*60+t.getMinutes()).toLowerCase();
   const ago=age<1?'under an hour ago':age<24?`${Math.floor(age)} hour${Math.floor(age)===1?'':'s'} ago`:`${Math.floor(age/24)} day${Math.floor(age/24)===1?'':'s'} ago`;
   const pd=D.pendingDoc&&D.pendingDoc.generatedAt?new Date(D.pendingDoc.generatedAt):null;
-  const tip=(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
+  const tip=live?`Permits and pending requests read from NYC Parks' map ${fmt(sc)} at ${clk(sc)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far (later dates: the read before)`:''}. Exact times from the permit download of ${fmt(dl)} at ${clk(dl)}`:(span?`Permits downloaded from NYC Parks over two mornings: ${fmt(sf)} at ${clk(sf)} to ${fmt(sc)} at ${clk(sc)}`:`Permits downloaded from NYC Parks ${fmt(sc)} at ${clk(sc)}`)+(pd?`. Pending requests checked ${fmt(pd)} at ${clk(pd)}${D.pendingDoc.partialThrough?`, through ${fmt(new Date(D.pendingDoc.partialThrough+'T12:00:00'))} so far`:''}`:'');
   $('#fresh').innerHTML=`<span class="upd${age>36?' old':''}" title="${esc(tip)}"><i></i>Updated ${span?`${esc(fmt(sf))} – `:''}${esc(fmt(sc))} at ${clk(sc)} · ${ago}</span>${esc(`${D.parks.length} parks, ${D.fields.length} fields that allow soccer${HAS&&CFG.source?` · ${CFG.source}`:''}`)}`;
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
@@ -1595,6 +1637,7 @@ fetch('config.json').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{
     // Parks' map type of each issued booking (youth, adult, construction, an event): the
     // issued-permit download does not say, the map does.
     D.kinds=[];for(const [sy,dt,s,e,k] of D.pendingDoc.kinds||[]){const fi=bySys.get(sy),d=day(dt);if(fi!==undefined&&d>=0&&d<=last)D.kinds.push([fi,d,s,e,k])}
+    if(CFG.permitsFromMap)D.mapMerge=mergeIssued(D.pendingDoc,bySys,day);
     if(ORG&&ht){const t=new Date(),lo=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`),hi=day(ht);
       let gen=D.statuses.indexOf('Pending');
       const status=rq=>{if(st.has(String(rq)))return st.get(String(rq));if(gen<0){gen=D.statuses.length;D.statuses.push('Pending')}return gen};
