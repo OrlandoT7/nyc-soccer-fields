@@ -495,9 +495,9 @@ function index(){
   HKIND=new Map([...ht].map(([o,c])=>[o,top(c)]));
   FKIND=new Map([...ft].map(([fi,c])=>[fi,(c.A||0)>=(c.Y||0)?((c.A||0)?'A':top(c)):'Y']));
 }
-const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,dur:120,minWk:1,pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
+const defaults=()=>({season:0,from:D.rangeStart,to:D.rangeEnd,day:2,s:1080,e:1260,mode:'pick',mine:false,hideRI:false,q:'',boro:'',nb:'',freeOnly:true,minWk:1,mk:false,mkFrom:'',mkTo:'',mkDates:[],pri:false,fk:'',lit:false,full:false,mapMode:'simple',sort:'name'});
 let state;
-function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
+function loadState(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===3){const t={...defaults(),...s.st,mode:'pick'};if(t.w9){t.minWk=9;delete t.w9}if(![1,9,11,99].includes(t.minWk))t.minWk=1;if(!Array.isArray(t.mkDates))t.mkDates=[];t.s=Math.min(Math.max(t.s,D0),D1-30);t.e=Math.min(Math.max(t.e,t.s+30),D1);return t}}catch(e){}return defaults()}
 function saveState(){try{localStorage.setItem(KEY,JSON.stringify({v:3,st:state}))}catch(e){}}
 function range(){
   if(state.season>=0&&D.seasons[state.season]){const s=D.seasons[state.season];return [parseD(s.start),parseD(s.end),s.name]}
@@ -637,7 +637,9 @@ function mineLine(g,fi,lo,hi){
 function compute(){
   const [a,b]=range();const lo=Math.max(0,dayIdx(a)),hi=Math.min(D.dusk.length-1,dayIdx(b));
   const dates=[];
+  const mk=state.mk&&!state.mine;
   if(state.mode==='now'){const t=todayIdx();if(t>=0&&t<D.dusk.length)dates.push(t)}
+  else if(mk)dates.push(...mkDays());
   else for(let d=lo;d<=hi;d++)if(dateOf(d).getDay()===state.day)dates.push(d);
   const q=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const all=[];
@@ -650,7 +652,7 @@ function compute(){
     if(q.length&&!allHit(words(state.q),words(`${p.name} ${f.id} ${p.nb} ${BORO[p.boro]} ${p.code}`)))return;   // as the map search
     if(state.mine){const fg=mineGroups(fi,lo,hi);
       if(fg.length)all.push({fi,f,p,fg,w:[],nf:0,no:0,run:0,pc:0,score:fg.reduce((t,g)=>t+g.dates.length,0)});return}
-    const w=dates.map(d=>dayOf(fi,d));
+    const w=dates.map(d=>mk?dayOf(fi,d,mkBlock(fi,d)):dayOf(fi,d));
     const nf=w.filter(x=>x.st==='f').length,no=w.filter(x=>x.st==='o').length;
     let run=0,cur=0;for(const x of w){cur=x.st==='f'?cur+1:0;run=Math.max(run,cur)}
     const score=state.mode==='now'?(w[0]?w[0].until:0):w.reduce((t,x)=>t+x.fm,0);
@@ -660,10 +662,10 @@ function compute(){
   // 9+ weeks: the same free hour (Pick a time: the whole slot) on at least 9 of the weeks shown.
   // Free for a block (30 min+ ... 3 hr+): the block inside the slot free at the same time on the
   // most weeks, widened while those weeks stay free; the row then describes that block.
-  if(!state.mine&&effDur()&&dates.length)for(const r of all){const b=bestBlock(r.w,effDur());
+  if(!state.mine&&!mk&&state.mode==='pick'&&dates.length)for(const r of all){const b=bestBlock(dates.map(d=>dayOf(r.fi,d,mkSpan())),mkLen());
     if(!b)continue;r.block=b;r.w=dates.map(d=>dayOf(r.fi,d,b));r.nf=r.w.filter(x=>x.st==='f').length;r.pc=r.nf/dates.length;r.no=r.w.filter(x=>x.st==='o').length;
     let run=0,cur=0;for(const x of r.w){cur=x.st==='f'?cur+1:0;run=Math.max(run,cur)}r.run=run}
-  const need=state.minWk>=99?dates.length:state.minWk;
+  const need=mk?1:state.minWk>=99?dates.length:state.minWk;
   const shown_=all.filter(r=>state.mine||((!state.freeOnly||r.nf>0)&&(need<=1||r.nf>=need)));
   const nbs=new Set(shown_.map(r=>r.p.nb));
   res=shown_.filter(r=>!state.nb||r.p.nb===state.nb);res.nbs=nbs;
@@ -678,13 +680,30 @@ function compute(){
   for(const g of res.parks){g.rows.sort((x,y)=>az?idc(x,y):y.pc-x.pc||y.score-x.score||y.run-x.run||idc(x,y));g.every=g.rows.filter(r=>n&&r.nf===n).length;g.best=Math.max(...g.rows.map(r=>r.pc))}
   res.parks.sort((x,y)=>(BORO[x.p.boro]||'~').localeCompare(BORO[y.p.boro]||'~')||(az?0:y.every-x.every||y.best-x.best)||x.p.name.localeCompare(y.p.name));
 }
-const effDur=()=>state.dur&&state.dur<state.e-state.s?state.dur:0;
+// A slot may start up to an hour earlier or later than picked (Orlando, 2026-12-09): weekly, at the
+// same time every week; make-ups (any day in a window, default the next three weeks, or the exact
+// dates picked) at whatever time each date has.
+const MK_SHIFT=60;
+const mkLen=()=>state.e-state.s;
+const mkSpan=()=>[Math.max(D0,state.s-MK_SHIFT),Math.min(D1,state.e+MK_SHIFT)];
+function mkRange(){const t=Math.max(0,todayIdx()),last=D.dusk.length-1;
+  const a=state.mkFrom?dayIdx(parseD(state.mkFrom)):t,b=state.mkTo?dayIdx(parseD(state.mkTo)):a+20;
+  return [Math.max(0,Math.min(a,last)),Math.max(0,Math.min(b,last))]}
+function mkDays(){if(state.mkDates.length)return [...new Set(state.mkDates.map(x=>dayIdx(parseD(x))))].filter(d=>d>=0&&d<D.dusk.length).sort((a,b)=>a-b);
+  const [a,b]=mkRange(),out=[];for(let d=a;d<=b;d++)out.push(d);return out}
+// The block on date d nearest the picked start, widened within the span while free; else the picked hours.
+function mkBlock(fi,d){const L=mkLen(),[ws,we]=mkSpan(),x=dayOf(fi,d,[state.s,state.e]);
+  const ok=(a,b)=>{for(let t=a;t<b;t+=SEG)if(x.segs[segIdx(t)]!=='f')return false;return true};
+  const starts=[];for(let t=ws;t+L<=we;t+=SEG)starts.push(t);starts.sort((p,q)=>Math.abs(p-state.s)-Math.abs(q-state.s)||p-q);
+  for(const t of starts)if(ok(t,t+L)){let a=t,b=t+L;while(b+SEG<=we&&ok(b,b+SEG))b+=SEG;while(a-SEG>=ws&&ok(a-SEG,a))a-=SEG;return [a,b]}
+  return [state.s,state.e]}
 // The block of `len` minutes inside the searched slot that is free at the same time on the most
 // weeks (earliest on a tie), then widened either way while every one of those weeks stays free.
 function bestBlock(w,len){if(!w.length)return null;const S=w[0].S,E=w[0].E;if(E-S<len)return null;
   const freeOn=(x,a,b)=>{for(let t=a;t<b;t+=SEG)if(x.segs[segIdx(t)]!=='f')return false;return true};
-  let best=null,bc=0;for(let t=S;t+len<=E;t+=SEG){const c=w.filter(x=>freeOn(x,t,t+len)).length;if(c>bc){bc=c;best=[t,t+len]}}
-  if(!best)return [S,S+len];
+  const starts=[];for(let t=S;t+len<=E;t+=SEG)starts.push(t);starts.sort((p,q)=>Math.abs(p-state.s)-Math.abs(q-state.s)||p-q);
+  let best=null,bc=0;for(const t of starts){const c=w.filter(x=>freeOn(x,t,t+len)).length;if(c>bc){bc=c;best=[t,t+len]}}
+  if(!best)return null;
   const ws=w.filter(x=>freeOn(x,best[0],best[1]));let [a,b]=best;
   while(b+SEG<=E&&ws.every(x=>freeOn(x,b,b+SEG)))b+=SEG;
   while(a-SEG>=S&&ws.every(x=>freeOn(x,a-SEG,a)))a-=SEG;
@@ -760,8 +779,8 @@ function statusLine(segs,holderAt,lit,most,S0=state.s,w=[]){
 // What the week strip says, in words: on how many weeks the whole slot is free, and for every
 // other week why not, with its dates (Orlando, 2026-12-09: "say which weeks it's free or not").
 function weeksLine(w){
-  const n=w.length,day=DAYL[state.day],S=w[0].S,E=w[0].E;
-  const span=ds=>{const out=[];let a=ds[0],b=ds[0];for(const d of ds.slice(1)){if(d-b===7){b=d;continue}out.push([a,b]);a=b=d}out.push([a,b]);
+  const n=w.length,day=DAYL[state.day],S=w[0].S,E=w[0].E,mk=state.mk,step=mk?1:7,unit=mk?'day':'wk';
+  const span=ds=>{const out=[];let a=ds[0],b=ds[0];for(const d of ds.slice(1)){if(d-b===step){b=d;continue}out.push([a,b]);a=b=d}out.push([a,b]);
     const f=d=>`${dateOf(d).getDate()} ${MON[dateOf(d).getMonth()]}`;return out.map(([a,b])=>a===b?f(a):`${f(a)} – ${f(b)}`).join(', ')};
   const rng=ts=>{const a=Math.min(...ts),b=Math.max(...ts);return a===b?tm(a):`${tm(a)}–${tm(b)}`};
   const g=new Map(),add=(k,lab,d,t,col)=>{let v=g.get(k);if(!v){v={lab,ds:[],ts:[],col,names:new Map()};g.set(k,v)}v.ds.push(d);if(t!=null)v.ts.push(t);return v};
@@ -774,17 +793,23 @@ function weeksLine(w){
     if(st==='d'){add('d','Dark after dusk, no lights',x.d,x.dk,COL.d);continue}
     if(x.works.length){add('w','Closed for works',x.d,null,COL.x);continue}
     // Closed for part of the slot: Parks' hours start later or end sooner than the slot.
-    const i0=segIdx(S),i1=Math.ceil((E-D0)/SEG),seg=x.segs.slice(i0,i1);
+    const i0=segIdx(x.S),i1=Math.ceil((x.E-D0)/SEG),seg=x.segs.slice(i0,i1);
     if(seg[0]==='f'){let j=0;while(j<seg.length&&seg[j]==='f')j++;add('xe','Open only until',x.d,D0+(i0+j)*SEG,COL.x);continue}
     const k=seg.indexOf('f');if(k>0){add('xs','Opens only at',x.d,D0+(i0+k)*SEG,COL.x);continue}
     add('x','Closed',x.d,null,COL.x)}
   const free=g.get('f'),nf=free?free.ds.length:0;
-  const inSlot=effDur()&&(S!==state.s||E!==state.e)?` <span class="note">(the best ${dur(E-S)} in ${tm(state.s)}–${tm(state.e)})</span>`:'';
+  if(mk){const [ws,we]=mkSpan(),fs=w.filter(x=>x.st==='f');
+    const head=nf===n?(n===1?'Free on that date':n===2?'Free on both dates':`Free on all ${n} dates`):nf?`Free on ${nf} of ${n} dates`:`Not free on any of the ${n} dates`;
+    const list=fs.slice(0,6).map(x=>`<li><i class="sw" style="background:${COL.f}"></i><b>${fmt(dateOf(x.d))}</b> ${tm(x.S)}–${tm(x.E)}</li>`).join('')+(fs.length>6?`<li class="note">and ${fs.length-6} more: click the field for every date</li>`:'');
+    const why=[...g].filter(([k])=>k!=='f').sort((a,b)=>b[1].ds.length-a[1].ds.length).map(([k,v])=>{const who=[...v.names.keys()].filter(Boolean).slice(0,3);
+      return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} ${v.ds.length>1?'days':'day'}</b> not free: ${esc(v.lab.toLowerCase())}${who.length?` <span class="note">· ${k==='o'||k==='p'?'also ':''}${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''}</li>`}).join('');
+    return `<div class="line"><span class="st ${nf?'f':'x'}">${nf?'◷ ':''}${head}</span> <span class="note">${dur(mkLen())} within ${tm(ws)}–${tm(we)}</span></div><ul class="wkwhy">${list}${why}</ul>`}
+  const inSlot=S!==state.s||E!==state.e?` <span class="note">(you picked ${tm(state.s)}–${tm(state.e)})</span>`:'';
   const head=(nf===n?`Free every ${day}, ${tm(S)}–${tm(E)}`:nf?`Free ${tm(S)}–${tm(E)} on ${nf} of ${n} ${day}s`:`Not free ${tm(S)}–${tm(E)} on any ${day}`)+inSlot;
   const rows=[...g].filter(([k])=>k!=='f'||nf<n).sort((a,b)=>(a[0]==='f'?-1:b[0]==='f'?1:b[1].ds.length-a[1].ds.length)).map(([k,v])=>{
     const lab=v.ts.length?(k==='d'?`${v.lab} (${rng(v.ts)})`:`${v.lab} ${rng(v.ts)}`):v.lab;
     const who=[...v.names.keys()].filter(Boolean).slice(0,3);
-    return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} wk</b> ${esc(lab)}${who.length?` <span class="note">· ${k==='o'||k==='p'?'also ':''}${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''} <span class="note">· ${span(v.ds)}</span></li>`}).join('');
+    return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} ${unit}</b> ${esc(lab)}${who.length?` <span class="note">· ${k==='o'||k==='p'?'also ':''}${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''} <span class="note">· ${span(v.ds)}</span></li>`}).join('');
   return `<div class="line"><span class="st ${nf===n?'f':nf?'f':'x'}">${nf?'◷ ':''}${head}</span></div>${rows&&nf<n?`<ul class="wkwhy">${rows}</ul>`:''}`}
 function holderFn(w){ // most common holder in a segment, across the given days
   return i=>{const t=D0+i*SEG+7,c={};for(const x of w)for(const h of x.allHeld)if(h[2]<=t&&h[3]>t){const n=D.orgs[h[4]];c[n]=(c[n]||0)+1}
@@ -793,7 +818,8 @@ function holderFn(w){ // most common holder in a segment, across the given days
 function slotLabel(){
   if(state.mine)return ORG+' time, every day';
   if(state.mode==='now')return `right now, ${tm(nowMin())}`;
-  if(state.mode==='pick')return `${DAYL[state.day]}s ${tm(state.s)}–${tm(state.e)}${effDur()?`, ${dur(effDur())}+ free`:''}${state.minWk>1?`, ${state.minWk>=99?'every week':state.minWk+'+ weeks'}`:''}`;
+  if(state.mk){const [ws,we]=mkSpan();return `make-ups, ${dur(mkLen())} free within ${tm(ws)}–${tm(we)}`}
+  if(state.mode==='pick')return `${DAYL[state.day]}s ${tm(state.s)}–${tm(state.e)}, up to an hour either way${state.minWk>1?`, ${state.minWk>=99?'every week':state.minWk+'+ weeks'}`:''}`;
   return `${DAYL[state.day]}s, any free hour${state.day>0&&state.day<6?' from 6 PM':''}`;
 }
 function heroPill(){
@@ -802,13 +828,19 @@ function heroPill(){
   const dot='<i class="dot" style="background:var(--free)"></i>';
   if(state.mine){let ap=0,pe=0;for(const r of res)for(const g of r.fg)g.st==='Approved'?ap+=g.dates.length:pe+=g.dates.length;
     return `${FI}${ORG} holds time on ${res.length} fields${esc(where)} in ${res.parks.length} parks, ${esc(name)}: ${ap} approved dates, ${pe} pending`}
+  if(state.mk){const [ws,we]=mkSpan(),any=res.filter(r=>r.nf>0).length;
+    return `${dot}${any} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free within ${tm(ws)}–${tm(we)} on at least one of ${n} make-up date${n===1?'':'s'}`}
   if(state.mode==='now')return `${dot}${every} of ${res.allCount} fields${esc(where)} have no permit right now, ${tm(nowMin())}`;
   if(state.mode==='all')return `${dot}${every} of ${res.allCount} fields${esc(where)} have a free hour every ${DAYL[state.day]}${state.day>0&&state.day<6?' from 6 PM':''}, ${esc(name)}`;
-  if(effDur())return `${dot}${every} of ${res.allCount} fields${esc(where)} have ${dur(effDur())}+ free at the same time every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
+  {const [ws,we]=mkSpan();return `${dot}${every} of ${res.allCount} fields${esc(where)} have ${dur(mkLen())} free at the same time every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)} or up to an hour either way, ${esc(name)}`}
   return `${dot}${every} of ${res.allCount} fields${esc(where)} are free every ${DAYL[state.day]}, ${tm(state.s)}–${tm(state.e)}, ${esc(name)}`;
 }
+// Make-ups: a date window, or exact dates added one at a time (these win over the window).
+function mkControls(){const [a,b]=mkRange(),lim=`min="${D.rangeStart}" max="${D.rangeEnd}"`;
+  const ex=state.mkDates.length?`<div class="chips">${[...state.mkDates].sort().map(x=>`<button class="chip sm" data-mkrm="${esc(x)}" aria-label="Remove ${esc(fmt(parseD(x)))}">${esc(fmt(parseD(x)))} ✕</button>`).join('')}<button class="lnk" id="mkclr">Use a date range instead</button></div>`:'';
+  return `<div class="seg">${state.mkDates.length?'':`<input type="date" id="mkfrom" aria-label="Make-ups from" ${lim} value="${iso(dateOf(a))}"><input type="date" id="mkto" aria-label="Make-ups to" ${lim} value="${iso(dateOf(b))}">`}<label class="note" style="display:flex;align-items:center;gap:6px">${state.mkDates.length?'Add a date':'or pick dates'}<input type="date" id="mkadd" aria-label="Add a make-up date" ${lim}></label></div>${ex}<span class="note">Any day of the week</span>`}
 function controls(){
-  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${state.season<0}">Custom dates</button>`;
+  const sea=D.seasons.map((s,i)=>`<button data-season="${i}" aria-pressed="${!state.mk&&state.season===i}"${s.fullEnd&&s.end<s.fullEnd?` title="${esc(s.name)} runs to ${fmtY(parseD(s.fullEnd))}; the data stops sooner"`:''}>${esc(s.name)}${s.fullEnd&&s.end<s.fullEnd?` · data to ${fmt(parseD(s.end))}`:''}</button>`).join('')+`<button data-season="-1" aria-pressed="${!state.mk&&state.season<0}">Custom dates</button><button id="mk" aria-pressed="${state.mk}" title="Find a few make-up dates: any day of the week, up to an hour either side of your hours">Make-ups</button>`;
   const times=[];for(let m=D0;m<=D1;m+=30)times.push(m);   // the hours Parks' data covers
   const opt=(v,cur,lab)=>`<option value="${v}"${v==cur?' selected':''}>${lab}</option>`;
   const nbs=state.boro?[...new Set([...res.nbs,state.nb].filter(Boolean))].sort():[];
@@ -820,10 +852,10 @@ function controls(){
   <div class="chips"><button class="chip" data-boro="" aria-pressed="${!state.boro}">All boroughs</button>${Object.entries(BORO).map(([k,v])=>`<button class="chip" data-boro="${k}" aria-pressed="${state.boro===k}">${v}</button>`).join('')}</div>
   ${nbs.length||state.boro==='M'?`<div class="chips nbs">${state.boro==='M'?`<button class="chip sm" id="hri" aria-pressed="${state.hideRI}">Hide Randall's Island</button>`:''}${nbs.map(n=>`<button class="chip sm" data-nb="${esc(n)}" aria-pressed="${state.nb===n}">${esc(n)}</button>`).join('')}</div>`:''}
   ${state.mine?`<div class="row"><div class="tg">${sea}</div>${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}</div>`:`  <div class="row">
-  ${`<div class="row" style="gap:8px"><div class="tg">${sea}</div><div class="seg" title="Only fields free at the same time, for at least this long, on at least this many of the weeks shown"><select id="dur" aria-label="Free for">${[[0,`all of ${tm(state.s)}–${tm(state.e)}`],[30,'30 min+'],[60,'1 hr+'],[90,'1.5 hr+'],[120,'2 hr+'],[180,'3 hr+']].filter(([v])=>v<state.e-state.s).map(([v,l])=>opt(v,effDur(),'Free: '+l)).join('')}</select><select id="minwk" aria-label="On at least">${[1,2,3,4,5,6,7,8,9,10,11,99].map(v=>opt(v,state.minWk,v===99?'Every week':v+'+ weeks')).join('')}</select></div></div>
-  ${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
-  <div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}
-  ${`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,tm(m))).join('')}</select></div>`}</div>`}
+  ${`<div class="row" style="gap:8px"><div class="tg">${sea}</div><div class="seg" title="Only fields free at the same time on at least this many of the weeks shown">${state.mk?'':`<select id="minwk" aria-label="On at least">${[1,9,11,99].map(v=>opt(v,state.minWk,v===1?'Any weeks':v===99?'Every week':v+'+ weeks')).join('')}</select>`}</div></div>
+  ${state.mk?mkControls():`${state.season<0?`<div class="seg"><input type="date" id="from" aria-label="From" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.from)}"><input type="date" id="to" aria-label="To" min="${D.rangeStart}" max="${D.rangeEnd}" value="${esc(state.to)}">${rangeNote()}</div>`:''}
+`}`}
+  <div class="row" style="gap:8px;flex-basis:100%">${state.mk?'':`<div class="tg">${DAYS.map((d,i)=>`<button data-day="${i}" aria-pressed="${state.day===i}">${d}</button>`).join('')}</div>`}${`<div class="seg"><select id="ts" aria-label="Start time">${times.slice(0,-1).map(m=>opt(m,state.s,tm(m))).join('')}</select><select id="te" aria-label="End time">${times.slice(1).map(m=>opt(m,state.e,tm(m))).join('')}</select></div>`}</div></div>`}
   <div class="row">${HAS?`<button class="chip" id="ft" aria-pressed="${state.mine}">${FI}${ORG} time</button>`:''}${state.mine?'':`<button class="chip" id="fo" aria-pressed="${state.freeOnly}">Free only</button>`}${PRI?`<button class="chip" id="pri" aria-pressed="${state.pri}">★ Priority fields</button>`:''}<button class="chip" id="lit" aria-pressed="${state.lit}" title="Field lights or portable lights">💡 Lights</button><button class="lnk" id="reset">Reset</button></div>`;
 }
 function rowHTML(r){
@@ -833,12 +865,12 @@ function rowHTML(r){
   const ty=typical(r.w.map(x=>({segs:msegs(x)}))),hf=holderFn(r.w),n=r.w.length;
   // The home organisation's week is approved only where Parks issued it the permit; else pending.
   const own=x=>x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
-  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';const fq=x.st==='f'&&x.pend.length;return `<span class="c ${x.st==='h'?'':k}${fq?' fq':''}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot')+(fq?`\nPending request${x.pend.length>1?'s':''} (not issued yet): ${x.pend.map(q=>`${q[6]||(q[5]?'#'+q[5]:'')} ${tm(q[2])}–${tm(q[3])}`.trim()).join(', ')}`:''):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';const fq=x.st==='f'&&x.pend.length;return `<span class="c ${x.st==='h'?'':k}${fq?' fq':''}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):state.mk?`Free ${tm(x.S)}–${tm(x.E)}`:'Free for the slot')+(fq?`\nPending request${x.pend.length>1?'s':''} (not issued yet): ${x.pend.map(q=>`${q[6]||(q[5]?'#'+q[5]:'')} ${tm(q[2])}–${tm(q[3])}`.trim()).join(', ')}`:''):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span class="p">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
   <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):weeksLine(r.w)}
-  ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}
+  ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} ${state.mk?'dates':'wks'}</span></div>`}
   ${D.pendingDoc&&n?(m=>m.size?`<p class="pqline sm"><i></i><b>${reqs(m.size)}</b> <span class="note">in the ${state.mode==='now'?'time':'days and hours'} shown · ${[...m].slice(0,4).map(([k,v])=>esc(v||(typeof k==='number'||/^\d+$/.test(k)?'#'+k:'name not published'))).join(', ')}${m.size>4?'…':''}</span></p>`:'')(new Map(r.w.flatMap(x=>(x.pend||[]).map(q=>[q[5]||`${q[1]}:${q[2]}`,q[6]||''])))):''}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
 }
@@ -875,11 +907,11 @@ function listHTML(){
   else{let last=null;for(const g of res.parks.slice(0,shown)){
     if(g.p.boro!==last){last=g.p.boro;const gs=res.parks.filter(x=>x.p.boro===last);body+=`<h3 class="boro"><span>${esc(BORO[last]||'Borough unknown')}</span><span>${gs.length} park${gs.length===1?'':'s'}</span></h3>`}
     const ll=g.p.ll;
-    body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div>${transitHTML(g.p)}</div>
+    body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${state.mk?g.rows.filter(r=>r.nf>0).length:g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mk?'free on some of these dates':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div>${transitHTML(g.p)}</div>
     <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
-  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
+  return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n} date${n===1?'':'s'}${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
   ${parkSel!==null?`<div class="sub"><span class="pill">${esc(D.parks[parkSel].name)}<button id="clrp" aria-label="Clear park filter">✕</button></span></div>`:''}
   <div class="sub">${state.mine?`<span class="key"><i class="sw" style="background:${COL.o}"></i>${ORG} approved</span><span class="key"><i class="sw" style="background:${COL.p}"></i>${ORG} pending</span><span class="key"><i class="sw" style="background:${COL.f}"></i>Free</span><span class="key"><i class="sw" style="background:${COL.h}"></i>Booked</span><span class="key"><i class="sw" style="background:${COL.d}"></i>Dark (no lights)</span>`:legend}<span class="note">Fields with no lights go dark at dusk; portable lights count as lights. ${D.pending.length?'Free means no permit and no pending request. Pending requests are not issued yet: Parks shows them as unavailable, and they are not counted in any group\'s hours.':'Free means no issued permit; others\' pending requests are not shown yet.'}</span></div>
   ${state.mine&&res.parks.length?mineWeekHTML():''}<div class="board">${body}</div>
@@ -905,10 +937,11 @@ function detailHTML(){
     else if(x.st==='d')tx=`Dark from ${tm(x.dk)} (no lights)`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
     else if(state.mode==='all')tx=`<span class="f">Free ${freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')}</span>`;
+    else if(state.mk)tx=`<span class="f">Free ${tm(x.S)}–${tm(x.E)}</span>`;
     else tx=`<span class="f">Free until ${tm(x.until)}</span>`;
-    return `<li>${r.f.sys?`<a class="dt" href="${esc(parksMapURL(r.fi,x.d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():x.S||1080))}" target="_blank" rel="noopener" title="Open this date on Parks' map">${fmt(dateOf(x.d))}</a>`:`<span class="dt">${fmt(dateOf(x.d))}</span>`}${(m=>bar(m,i=>segTip(m,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`)))(msegs(x))}<span class="tx">${tx}</span></li>`;
+    return `<li>${r.f.sys?`<a class="dt" href="${esc(parksMapURL(r.fi,x.d,state.mk?x.S:state.mode==='pick'?state.s:state.mode==='now'?nowMin():x.S||1080))}" target="_blank" rel="noopener" title="Open this date on Parks' map">${fmt(dateOf(x.d))}</a>`:`<span class="dt">${fmt(dateOf(x.d))}</span>`}${(m=>bar(m,i=>segTip(m,i,whoAt(x,i),`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}`)))(msegs(x))}<span class="tx">${tx}</span></li>`;
   }).join('');
-  return `<div class="dh"><b>${state.mode==='now'?(r.nf?'Free now':'Not free now'):`${r.nf} of ${r.w.length} ${DAYL[state.day]}s free`}</b><span class="note">${esc(slotLabel())} · longest run ${r.run} weeks · ${esc(r.f.dims||'')}</span></div>${costLine(r)}
+  return `<div class="dh"><b>${state.mode==='now'?(r.nf?'Free now':'Not free now'):state.mk?`${r.nf} of ${r.w.length} dates free`:`${r.nf} of ${r.w.length} ${DAYL[state.day]}s free`}</b><span class="note">${esc(slotLabel())} ${state.mk?'':` · longest run ${r.run} weeks`} · ${esc(r.f.dims||'')}</span></div>${costLine(r)}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="btn pri sm" id="copy">Copy free dates</button>${r.f.sys?'':`<span class="note edge" style="flex-basis:100%">${esc(NOMAP)}</span>`}${!r.f.sys?'':`<a class="btn sm" href="${esc(parksMapURL(r.fi,(r.w.find(x=>x.d>=todayIdx())||r.w[0]||{d:Math.max(0,todayIdx())}).d,state.mode==='pick'?state.s:state.mode==='now'?nowMin():(r.w[0]&&r.w[0].S)||1080))}" target="_blank" rel="noopener" title="This field's schedule on Parks' map, opened on the first date shown">NYC Parks map ↗</a>`}</div>
   <div class="note" id="copied" aria-live="polite"></div>
   <div class="ticks">${[[480,'8 AM'],[720,'12 PM'],[960,'4 PM'],[1200,'8 PM']].map(([m,t])=>`<span style="left:${(m-D0)/(D1-D0)*100}%">${t}</span>`).join('')}</div>
@@ -1498,7 +1531,10 @@ document.addEventListener('click',e=>{
   if(t.id==='hmore'){mmore=!mmore;renderCard();return}
   if(t.id==='hclear'){mhold=null;renderCard();paintMap();return}
   if(t.dataset.mode){state.mode=t.dataset.mode;sel=null;update();return}
-  if(t.dataset.season!==undefined){state.season=+t.dataset.season;update()}
+  if(t.dataset.season!==undefined){state.season=+t.dataset.season;state.mk=false;update()}
+  else if(t.id==='mk'){state.mk=true;update()}
+  else if(t.dataset.mkrm!==undefined){state.mkDates=state.mkDates.filter(x=>x!==t.dataset.mkrm);update()}
+  else if(t.id==='mkclr'){state.mkDates=[];update()}
   else if(t.dataset.day!==undefined){state.day=+t.dataset.day;update()}
   else if(t.dataset.boro!==undefined){state.boro=state.boro===t.dataset.boro?'':t.dataset.boro;state.nb='';update()}
   else if(t.dataset.nb!==undefined){state.nb=state.nb===t.dataset.nb?'':t.dataset.nb;update()}
@@ -1533,10 +1569,12 @@ document.addEventListener('change',e=>{
   if(t.id==='mjd'){if(t.value){mt.d=clampD(dayIdx(parseD(t.value)));renderMap(true)}return}
   if(t.id==='ts'){state.s=+t.value;if(state.e<=state.s)state.e=Math.min(D1,state.s+60)}
   else if(t.id==='te'){state.e=+t.value;if(state.e<=state.s)state.s=state.e-60}
-  else if(t.id==='dur')state.dur=+t.value;
   else if(t.id==='minwk')state.minWk=+t.value;
   else if(t.id==='mr')state.minRun=+t.value;
   else if(t.id==='sf')state.surf=t.value;
+  else if(t.id==='mkfrom'){state.mkFrom=t.value;if(state.mkTo&&state.mkTo<t.value)state.mkTo=t.value}
+  else if(t.id==='mkto'){state.mkTo=t.value;if(state.mkFrom&&state.mkFrom>t.value)state.mkFrom=t.value}
+  else if(t.id==='mkadd'){if(t.value&&!state.mkDates.includes(t.value))state.mkDates=[...state.mkDates,t.value].sort()}
   else if(t.id==='from')state.from=t.value||D.rangeStart;
   else if(t.id==='to')state.to=t.value||D.rangeEnd;
   else if(t.id==='mp')state.minPc=+t.value;
