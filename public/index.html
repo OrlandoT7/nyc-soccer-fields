@@ -126,6 +126,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .strip{display:flex;gap:3px}
 .c{flex:1;height:8px;border-radius:3px;background:var(--held)}
 .c.f{background:var(--free)}.c.o{background:var(--ours)}.c.d{background:var(--dark)}
+.wkwhy{list-style:none;margin:4px 0 6px;padding:0;font-size:12.5px;display:grid;gap:2px}.wkwhy li{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}.wkwhy .sw{display:inline-block;width:9px;height:9px;border-radius:2px}
 .c.p{background:#c4b5fd}.c.q{background:#f59e0b}.c.f.fq{background:linear-gradient(135deg,var(--free) 50%,#f59e0b 50%)}.c.n{background:var(--x1)}
 .fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#ddd6fe}.fyb+.fyb{margin-top:12px}
 .c.x{background:repeating-linear-gradient(135deg,var(--x1) 0 3px,var(--x2) 3px 6px)}
@@ -349,7 +350,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const D0=480,D1=1380,SEG=15,NSEG=(D1-D0)/SEG;
 // Pending is amber for anyone's request. Footy approved is a deep violet and Footy pending a pale
 // lavender: one family, far apart in lightness so they never read as the same.
-const COL={f:'#34d399',h:'#f43f5e',q:'#f59e0b',o:'#7c3aed',p:'#c4b5fd',d:'#2a2d35',x:'#1d2027'};
+const COL={f:'#34d399',h:'#f43f5e',q:'#f59e0b',o:'#7c3aed',p:'#c4b5fd',d:'#2a2d35',x:'#1d2027',v:'#4b5563'};
 // Follow the computer's light or dark setting. Only the two "off" shades change:
 // near-black dark/closed would read as heavy ink on a white page.
 const LIGHT=matchMedia('(prefers-color-scheme: light)');
@@ -519,13 +520,15 @@ function freeRuns(segs,S,E,min=60,want='f'){
 }
 function dayOf(fi,d){
   const f=D.fields[fi],k=fi*1000+d,dk=f.lit?1440:D.dusk[d];
-  const free=(byFD.get(k)||[]).map(([a,b])=>[a,Math.min(b,dk)]).filter(([a,b])=>b>a);
+  const free=(byFD.get(k)||[]).map(([a,b])=>[a,Math.min(b,dk)]).filter(([a,b])=>b>a).sort((x,y)=>x[0]-y[0]);
   const L=LINK.get(fi)||[],get=M=>L.length?[...(M.get(k)||[]),...L.flatMap(g=>M.get(g*1000+d)||[])]:(M.get(k)||[]);
   const held=get(heldFD),ours=get(oursFD),works=get(worksFD),pend=get(pendFD);
   const at=(a,b)=>{
     const o=ours.filter(x=>x[2]<b&&x[3]>a),h=held.filter(x=>x[2]<b&&x[3]>a);
     if(o.length||h.some(x=>x[6]))return 'o';if(works.some(x=>x[2]<b&&x[3]>a))return 'x';if(h.length)return 'h';if(pend.some(x=>x[2]<b&&x[3]>a))return 'q';
-    if(free.some(([p,q])=>p<=a&&q>=b))return 'f';
+    // Free when free time covers [a,b] end to end; Parks splits a free stretch into back-to-back
+    // pieces (Booker T. Washington: 8 AM-8 PM, then 8-8:15 PM), so one piece need not cover it.
+    let t=a;for(const [p,q] of free)if(p<=t&&q>t)t=q;if(t>=b)return 'f';
     return !f.lit&&b>dk?'d':'x';
   };
   const segs=[];for(let i=0;i<NSEG;i++)segs.push(at(D0+i*SEG,D0+(i+1)*SEG));
@@ -677,10 +680,13 @@ function sameHourWeeks(w){if(!w.length)return 0;const S=w[0].S,E=w[0].E,k=60/SEG
     for(const x of w){if(!x.segs)continue;let ok=true;for(let j=0;j<k;j++)if(x.segs[i+j]!=='f'){ok=false;break}if(ok)c++}
     if(c>best)best=c}
   return best}
-// The most common state of each segment across the weeks: the field's typical day.
+// The field's typical day: each segment's state when more than half the weeks share it, else 'v'
+// (varies by week). A plurality is not "most": 8 free Sundays out of 22 beside 14 closed or dark
+// ones read as free all day at Booker T. Washington (2026-12-09).
 function typical(w){
   const out=[];
-  for(let i=0;i<NSEG;i++){const c={};for(const x of w)c[x.segs[i]]=(c[x.segs[i]]||0)+1;out.push(Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||'x')}
+  for(let i=0;i<NSEG;i++){const c={};for(const x of w)c[x.segs[i]]=(c[x.segs[i]]||0)+1;const k=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+    out.push(!k?'x':c[k]*2>w.length?k:'v')}
   return out;
 }
 function barBG(segs,P=COL){
@@ -692,7 +698,7 @@ const slotBox=()=>{const a=Math.max(0,(state.s-D0)/(D1-D0)*100),b=Math.min(100,(
 // holds it. A bar carries data-tf, an id into TIPS, called with the segment under the cursor.
 const TIPS=new Map();let tipN=0;
 const tipId=fn=>{TIPS.set(++tipN,fn);if(TIPS.size>4000)TIPS.delete(TIPS.keys().next().value);return tipN};
-const SNAME={f:'Free',h:'Booked',q:'Pending requests',o:'',p:'',d:'Dark (no lights)',x:'Closed',n:'No data'};
+const SNAME={f:'Free',h:'Booked',q:'Pending requests',o:'',p:'',d:'Dark (no lights)',x:'Closed',n:'No data',v:'Varies by week'};
 function runAt(segs,i){let a=i,b=i;while(a>0&&segs[a-1]===segs[i])a--;while(b<NSEG-1&&segs[b+1]===segs[i])b++;return [D0+a*SEG,D0+(b+1)*SEG]}
 function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
   return `${head?`<div class="tph">${esc(head)}</div>`:''}<div class="tpl"><i class="sw" style="background:${P[s]}"></i><b>${SNAME[s]||''}</b><span class="tpt">${tm(a)}–${tm(b)}</span></div>${who?`<div class="tpw">${esc(who)}</div>`:''}`}
@@ -724,14 +730,46 @@ function allDayLine(segs,S,E,holderAt){
   const who=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
   return `<div class="line"><span class="st h">No free hour ${on}</span><span class="then">${esc(who?'Mostly '+who:'')}</span></div>`;
 }
-function statusLine(segs,holderAt,lit,most,S0=state.s){
+function statusLine(segs,holderAt,lit,most,S0=state.s,w=[]){
   const i0=Math.max(0,Math.min(NSEG-1,Math.floor((S0-D0)/SEG)));const s=segs[i0];
   let j=i0;while(j<NSEG&&segs[j]===s)j++;let i=i0;while(i>0&&segs[i-1]===s)i--;
-  const end=D0+j*SEG,next=segs[j],pre=most?'most ':'';
-  const then=j>=NSEG?'':next==='d'?'Then dark (no lights)':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
+  const end=D0+j*SEG,next=segs[j];
+  const ms=w.map(x=>msegs(x)),on=s==='f'?ms.filter(m=>m.slice(i0,j).every(v=>v==='f')).length:ms.filter(m=>m[i0]===s).length;
+  if(s==='v'){const c={};for(const m of ms){const k=m[i0];c[k]=(c[k]||0)+1}
+    const parts=Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${({f:'free',h:'booked',q:'pending request',o:ORG+' approved',p:ORG+' pending',d:'dark',x:'closed'})[k]||k} ${n}`);
+    return `<div class="line"><span class="st x">Varies by week at ${tm(S0)} <span class="note">(${DAYL[state.day]}s: ${esc(parts.join(', '))})</span></span></div>`}
+  const then=j>=NSEG?'':next==='v'?'Then varies by week':next==='d'?'Then dark (no lights)':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
   const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)} (no lights)`:`Closed at ${tm(S0)}`;
-  return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">on ${pre}${DAYL[state.day]}s</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
+  return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">${on===w.length?'every':`on ${on} of ${w.length}`} ${DAYL[state.day]}${on===w.length?'':'s'}</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
 }
+// What the week strip says, in words: on how many weeks the whole slot is free, and for every
+// other week why not, with its dates (Orlando, 2026-12-09: "say which weeks it's free or not").
+function weeksLine(w){
+  const n=w.length,day=DAYL[state.day],S=w[0].S,E=w[0].E;
+  const span=ds=>{const out=[];let a=ds[0],b=ds[0];for(const d of ds.slice(1)){if(d-b===7){b=d;continue}out.push([a,b]);a=b=d}out.push([a,b]);
+    const f=d=>`${dateOf(d).getDate()} ${MON[dateOf(d).getMonth()]}`;return out.map(([a,b])=>a===b?f(a):`${f(a)} – ${f(b)}`).join(', ')};
+  const rng=ts=>{const a=Math.min(...ts),b=Math.max(...ts);return a===b?tm(a):`${tm(a)}–${tm(b)}`};
+  const g=new Map(),add=(k,lab,d,t,col)=>{let v=g.get(k);if(!v){v={lab,ds:[],ts:[],col,names:new Map()};g.set(k,v)}v.ds.push(d);if(t!=null)v.ts.push(t);return v};
+  for(const x of w){const st=x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
+    if(st==='f'){add('f','Free',x.d,null,COL.f);continue}
+    if(st==='h'){const v=add('h','Booked',x.d,null,COL.h);for(const h of x.held)v.names.set(D.orgs[h[4]],1);continue}
+    if(st==='q'){const v=add('q','Pending request',x.d,null,COL.q);for(const q of x.pend)v.names.set(q[6]||(q[5]?'#'+q[5]:''),1);continue}
+    // Footy's weeks also name anyone else holding part of the slot.
+    if(st==='o'||st==='p'){const v=add(st,ORG+(st==='o'?' approved':' pending'),x.d,null,COL[st]);for(const h of x.held)if(!h[6])v.names.set('also '+D.orgs[h[4]],1);continue}
+    if(st==='d'){add('d','Dark after dusk, no lights',x.d,x.dk,COL.d);continue}
+    if(x.works.length){add('w','Closed for works',x.d,null,COL.x);continue}
+    // Closed for part of the slot: Parks' hours start later or end sooner than the slot.
+    const i0=segIdx(S),i1=Math.ceil((E-D0)/SEG),seg=x.segs.slice(i0,i1);
+    if(seg[0]==='f'){let j=0;while(j<seg.length&&seg[j]==='f')j++;add('xe','Open only until',x.d,D0+(i0+j)*SEG,COL.x);continue}
+    const k=seg.indexOf('f');if(k>0){add('xs','Opens only at',x.d,D0+(i0+k)*SEG,COL.x);continue}
+    add('x','Closed',x.d,null,COL.x)}
+  const free=g.get('f'),nf=free?free.ds.length:0;
+  const head=nf===n?`Free every ${day}, ${tm(S)}–${tm(E)}`:nf?`Free ${tm(S)}–${tm(E)} on ${nf} of ${n} ${day}s`:`Not free ${tm(S)}–${tm(E)} on any ${day}`;
+  const rows=[...g].filter(([k])=>k!=='f'||nf<n).sort((a,b)=>(a[0]==='f'?-1:b[0]==='f'?1:b[1].ds.length-a[1].ds.length)).map(([k,v])=>{
+    const lab=v.ts.length?(k==='d'?`${v.lab} (${rng(v.ts)})`:`${v.lab} ${rng(v.ts)}`):v.lab;
+    const who=[...v.names.keys()].filter(Boolean).slice(0,3);
+    return `<li><i class="sw" style="background:${v.col}"></i><b>${v.ds.length} wk</b> ${esc(lab)}${who.length?` <span class="note">· ${esc(who.join(', '))}${v.names.size>3?'…':''}</span>`:''} <span class="note">· ${span(v.ds)}</span></li>`}).join('');
+  return `<div class="line"><span class="st ${nf===n?'f':nf?'f':'x'}">${nf?'◷ ':''}${head}</span></div>${rows&&nf<n?`<ul class="wkwhy">${rows}</ul>`:''}`}
 function holderFn(w){ // most common holder in a segment, across the given days
   return i=>{const t=D0+i*SEG+7,c={};for(const x of w)for(const h of x.allHeld)if(h[2]<=t&&h[3]>t){const n=D.orgs[h[4]];c[n]=(c[n]||0)+1}
     const k=Object.keys(c).sort((a,b)=>c[b]-c[a]);return k[0]||''};
@@ -782,7 +820,7 @@ function rowHTML(r){
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span class="p">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
-  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):statusLine(ty,hf,r.f.lit,state.mode==='pick',r.w[0].S)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
+  <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):weeksLine(r.w)}${bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':`Most ${DAYL[state.day]}s`),[r.w[0].S,r.w[0].E])}
   ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} wks</span></div>`}
   ${D.pendingDoc&&n?(m=>m.size?`<p class="pqline sm"><i></i><b>${reqs(m.size)}</b> <span class="note">in the ${state.mode==='now'?'time':'days and hours'} shown · ${[...m].slice(0,4).map(([k,v])=>esc(v||(typeof k==='number'||/^\d+$/.test(k)?'#'+k:'name not published'))).join(', ')}${m.size>4?'…':''}</span></p>`:'')(new Map(r.w.flatMap(x=>(x.pend||[]).map(q=>[q[5]||`${q[1]}:${q[2]}`,q[6]||''])))):''}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
