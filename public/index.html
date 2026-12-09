@@ -109,7 +109,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:10px;font-size:14px}
 .line .st{font-weight:500}
 .line .then{color:var(--mute);font-size:12.5px}
-.f{color:var(--free)}.h{color:#ff8a8f}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#fbbf24}
+.f{color:var(--free)}.h{color:#ff8a8f}.st.q{color:#fcd34d}.o{color:var(--ours-ink)}.d,.x{color:var(--mute)}b.q{color:var(--ink);opacity:.8}.onscr{color:#fbbf24}
 .bl{font:600 11px/1 var(--sans,system-ui),sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#c9d3f0;text-shadow:0 1px 3px #000,0 0 8px #000;pointer-events:none;white-space:nowrap}
 .tr{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px}.ts{display:inline-flex;align-items:center;gap:5px}
 .rb{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;color:#fff;font:700 10.5px/1 system-ui,sans-serif;font-style:normal}.rb.dk{color:#111}.rb+.rb{margin-left:-2px}
@@ -126,7 +126,7 @@ input[type=range]{accent-color:var(--free);width:140px}
 .strip{display:flex;gap:3px}
 .c{flex:1;height:8px;border-radius:3px;background:var(--held)}
 .c.f{background:var(--free)}.c.o{background:var(--ours)}.c.d{background:var(--dark)}
-.c.p{background:#c4b5fd}.c.q{background:#f59e0b}.c.n{background:var(--x1)}
+.c.p{background:#c4b5fd}.c.q{background:#f59e0b}.c.f.fq{background:linear-gradient(135deg,var(--free) 50%,#f59e0b 50%)}.c.n{background:var(--x1)}
 .fyl .st.o{color:var(--ours-ink)}.fyl .st.p{color:#ddd6fe}.fyb+.fyb{margin-top:12px}
 .c.x{background:repeating-linear-gradient(135deg,var(--x1) 0 3px,var(--x2) 3px 6px)}
 .btn{color:var(--ink);border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
@@ -511,9 +511,9 @@ function win(d){
   if(state.mode==='now'){const t=nowMin();return [t,t+SEG]}
   const wd=dateOf(d).getDay();return [wd>0&&wd<6?WEEKNIGHT:D0,D1];
 }
-function freeRuns(segs,S,E,min=60){
+function freeRuns(segs,S,E,min=60,want='f'){
   const out=[],i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG));let i=i0;
-  while(i<i1){if(segs[i]!=='f'){i++;continue}let j=i;while(j<i1&&segs[j]==='f')j++;if((j-i)*SEG>=min)out.push([D0+i*SEG,D0+j*SEG]);i=j}
+  while(i<i1){if(segs[i]!==want){i++;continue}let j=i;while(j<i1&&segs[j]===want)j++;if((j-i)*SEG>=min)out.push([D0+i*SEG,D0+j*SEG]);i=j}
   return out;
 }
 function dayOf(fi,d){
@@ -716,7 +716,8 @@ function runsText(segs,holderAt){
 function allDayLine(segs,S,E,holderAt){
   const runs=freeRuns(segs,S,E),on=`on most ${DAYL[state.day]}s`;
   if(runs.length){const tot=runs.reduce((t,[a,b])=>t+b-a,0);
-    return `<div class="line"><span class="st f">◷ Free ${runs.map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')} <span class="note">(${dur(tot)}) ${on}</span></span></div>`}
+    const pq=freeRuns(segs,S,E,SEG,'q');
+    return `<div class="line"><span class="st f">◷ Free ${runs.map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')} <span class="note">(${dur(tot)}) ${on}</span></span></div>${pq.length?`<div class="line"><span class="st q">● Pending requests ${pq.map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', ')} <span class="note">${on}, not issued yet</span></span></div>`:''}`}
   const i0=Math.max(0,Math.floor((S-D0)/SEG)),i1=Math.min(NSEG,Math.ceil((E-D0)/SEG)),c={};
   for(let i=i0;i<i1;i++){const h=segs[i]==='h'?holderAt(i):segs[i]==='o'?ORG:'';if(h)c[h]=(c[h]||0)+1}
   const who=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
@@ -776,7 +777,7 @@ function rowHTML(r){
   const ty=typical(r.w),hf=holderFn(r.w),n=r.w.length;
   // The home organisation's week is approved only where Parks issued it the permit; else pending.
   const own=x=>x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
-  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';return `<span class="c ${x.st==='h'?'':k}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot'):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';const fq=x.st==='f'&&x.pend.length;return `<span class="c ${x.st==='h'?'':k}${fq?' fq':''}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):'Free for the slot')+(fq?`\nPending request${x.pend.length>1?'s':''} (not issued yet): ${x.pend.map(q=>`${q[6]||(q[5]?'#'+q[5]:'')} ${tm(q[2])}–${tm(q[3])}`.trim()).join(', ')}`:''):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span style="color:#f59e0b">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
