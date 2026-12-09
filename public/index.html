@@ -737,7 +737,7 @@ function mineLine(g,fi,lo,hi){
   const wk=[];for(let d=lo;d<=hi;d++)if(dateOf(d).getDay()===g.wd)wk.push(d);
   const hfd=holderFn(days);
   const cells=wk.map(d=>{const on=ds.includes(d),x=dayOf(fi,d),busy=!on&&x.allHeld.filter(h=>!h[6]&&h[2]<g.b&&h[3]>g.a);
-    return `<span class="c ${on?k:busy.length?'':'n'}" data-tip="${esc(`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}\n${on?`${ORG} ${tm(g.a)}–${tm(g.b)} · ${g.st}`:busy.length?busy.map(h=>`${D.orgs[h[4]]} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):'Not in this booking'}`)}"></span>`}).join('');
+    return `<span class="c ${on?k:busy.length?'':'n'}" data-tip="${esc(`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}\n${on?`${ORG}${homeKind()?' · '+klab(homeKind()):''} · ${tm(g.a)}–${tm(g.b)} · ${g.st}`:busy.length?busy.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):'Not in this booking'}`)}"></span>`}).join('');
   const hrs=(g.b-g.a)/60*ds.length,cost=rateOf(D.fields[fi])?ds.reduce((t,d)=>t+costOf(fi,d,g.a,g.b),0):0;
   return `<div class="fyb"><div class="fyh"><span class="wd ${k}">${DAYS[g.wd]}</span><span class="tmr2">${tm(g.a)}–${tm(g.b)}</span><span class="tag ${ap?'ap':'pe'}">${esc(g.st)}</span>
   <span class="then">${g.no?`#${g.no} · `:''}${fmt(dateOf(ds[0])).slice(4)} – ${fmt(dateOf(ds[ds.length-1])).slice(4)} · ${+hrs.toFixed(1)} hr${cost?` · ≈ ${usd(cost)}`:''}</span></div>
@@ -847,7 +847,7 @@ function segTip(segs,i,who,head,P=COL){const s=segs[i],[a,b]=runAt(segs,i);
   return `${head?`<div class="tph">${esc(head)}</div>`:''}<div class="tpl"><i class="sw" style="background:${P[s]}"></i><b>${SNAME[s]||''}</b><span class="tpt">${tm(a)}–${tm(b)}</span></div>${who?`<div class="tpw">${esc(who)}</div>`:''}`}
 // Who is behind segment i of one real day.
 function whoAt(x,i){const t=D0+i*SEG+7,s=x.segs[i];
-  if(s==='h'||s==='o'){const o=s==='o'&&x.allOurs.find(o=>o[2]<=t&&o[3]>t);if(o)return `${ORG} request #${o[5]} · ${D.statuses[o[4]]}`;
+  if(s==='h'||s==='o'){const o=s==='o'&&x.allOurs.find(o=>o[2]<=t&&o[3]>t);if(o)return `${ORG}${homeKind()?' · '+klab(homeKind()):''} request #${o[5]} · ${D.statuses[o[4]]}`;
     const h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?`${orgOn(h,x.fi)}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`:''}
   if(s==='q'){const q=(x.allPend||[]).find(q=>q[2]<=t&&q[3]>t);return q?`Not issued yet${q[4]?' · '+klab(q[4]):''} · ${tm(q[2])}–${tm(q[3])}`:'Not issued yet'}
   if(s==='x'){const w=(x.allWorks||[]).find(h=>h[2]<=t&&h[3]>t);return w?`Closed for works · ${tm(w[2])}–${tm(w[3])}`:''}
@@ -882,7 +882,7 @@ function statusLine(segs,holderAt,lit,most,S0=state.s,w=[]){
     const parts=Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${({f:'free',h:'booked',q:'pending request',o:ORG+' approved',p:ORG+' pending',d:'dark',x:'closed'})[k]||k} ${n}`);
     return `<div class="line"><span class="st x">Varies by week at ${tm(S0)} <span class="note">(${DAYL[state.day]}s: ${esc(parts.join(', '))})</span></span></div>`}
   const then=j>=NSEG?'':next==='v'?'Then varies by week':next==='d'?'Then dark (no lights)':next==='h'?`Then ${holderAt(j)||'booked'}`:next==='o'?'Then '+ORG:next==='q'?'Then a pending request':next==='x'?'Then closed':`Then free`;
-  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)} (no lights)`:`Closed at ${tm(S0)}`;
+  const txt=s==='f'?`Free until ${tm(end)} <span class="note">(${dur(end-Math.max(S0,D0+i*SEG))} from ${tm(S0)})</span>`:s==='h'?`Booked at ${tm(S0)} · ${esc(holderAt(i0)||'')}`:s==='o'?`${ORG}${ktag(homeKind())} holds ${tm(S0)}`:s==='q'?`Pending request at ${tm(S0)} <span class="note">(not issued yet)</span>`:s==='d'?`Dark at ${tm(S0)} (no lights)`:`Closed at ${tm(S0)}`;
   return `<div class="line"><span class="st ${s}">${s==='f'?'◷ ':''}${txt}${most?` <span class="note">${on===w.length?'every':`on ${on} of ${w.length}`} ${DAYL[state.day]}${on===w.length?'':'s'}</span>`:''}</span><span class="then">${esc(then)}</span></div>`;
 }
 // What the week strip says, in words: on how many weeks the whole slot is free, and for every
@@ -1037,7 +1037,7 @@ function detailHTML(){
     const hf=i=>{const t=D0+i*SEG+7,h=x.allHeld.find(h=>h[2]<=t&&h[3]>t);return h?D.orgs[h[4]]:''};
     let tx='';
     if(x.st==='h')tx=x.held.map(h=>`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`).join('<br>');
-    else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>h[6]?`<b class="o">${esc(D.orgs[h[4]])}</b> ${tm(h[2])}–${tm(h[3])}`:`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
+    else if(x.st==='o')tx=x.ours.map(o=>`<b class="o">${ORG} request #${o[5]}</b> ${esc(D.statuses[o[4]])} · ${tm(o[2])}–${tm(o[3])}`).concat(x.held.map(h=>h[6]?`<b class="o">${esc(D.orgs[h[4]])}</b>${ktag(homeKind())} ${tm(h[2])}–${tm(h[3])}`:`<b>${esc(orgOn(h,r.fi))}</b>${ktag(hkind(h))} ${esc(D.types[h[5]])} · ${tm(h[2])}–${tm(h[3])}`)).join('<br>');
     else if(x.st==='q')tx=x.pend.map(q=>`<b class="q">Pending request${q[5]?` #${q[5]}`:''}</b>${q[6]?` · ${esc(q[6])}`:''}${ktag(q[4])} <span class="note">not issued yet</span> · ${tm(q[2])}–${tm(q[3])}`).join('<br>');
     else if(x.st==='d')tx=`Dark from ${tm(x.dk)} (no lights)`;
     else if(x.st==='x')tx=x.works.length?`Closed for works: ${esc([...new Set(x.works.map(h=>D.types[h[5]]))].join(', '))}`:state.mode==='all'?'No free hour: closed':'Closed: no free window covers the slot';
@@ -1128,7 +1128,7 @@ function statusHTML(fi){
   if(s==='f'){a=`No permit at ${at}`;b=`Free until ${tm(end).toLowerCase()} (${dur(end-mt.t)})${then}`}
   else if(s==='h'){const h=heldAt(x,t1);a=`Permitted at ${at}`;b=h?`${esc(orgOn(h,fi))}${ktag(hkind(h))} <span class="note">· ${tm(h[2]).toLowerCase()}–${tm(h[3]).toLowerCase()}</span>`:'Booked'}
   else if(s==='p'){const o=oursAt(x,t1);a=`${ORG} pending at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()} · not issued yet`:'Not issued yet'}
-  else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`}
+  else if(s==='o'){const o=oursAt(x,t1),h=heldAt(x,t1);a=`${ORG} approved at ${at}`;b=(o?`Request #${o[5]} · ${esc(D.statuses[o[4]])} · ${tm(o[2]).toLowerCase()}–${tm(o[3]).toLowerCase()}`:`${esc(h?D.orgs[h[4]]:ORG)} permit`)+ktag(homeKind())}
   else if(s==='q'){const q=(x.allPend||[]).find(q=>q[2]<=t1&&q[3]>t1);a=`Pending request${q&&q[5]?` #${q[5]}`:''} at ${at}`;b=`${q&&q[6]?`${esc(q[6])} · `:''}Not issued yet${q?ktag(q[4]):''}${q?` <span class="note">· ${tm(q[2]).toLowerCase()}–${tm(q[3]).toLowerCase()}</span>`:''}`}
   else if(s==='d'){a=`Dark at ${at}`;b=`No lights: dark from ${tm(x.dk).toLowerCase()}`}
   else{const k=x.segs.findIndex((v,q)=>q>i&&v==='f'),w=(x.allWorks||[]).find(h=>h[2]<=t1&&h[3]>t1);a=`Closed at ${at}`;
