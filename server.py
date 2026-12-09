@@ -10,7 +10,9 @@ Routes
   /geo.json             shorelines, parks and field outlines for the map (uploaded)
   /logo.png             the home organisation's logo, if one was uploaded
   /config.json          who the page is for, built from the environment
-  POST /upload/<file>   replace planner.json, geo.json or logo.png; header X-Upload-Key: <UPLOAD_KEY>
+  POST /upload/<file>   replace planner.json, geo.json or logo.png, or send club.json (the home
+                        organisation's own requests; kept for rebuild.py, never served);
+                        header X-Upload-Key: <UPLOAD_KEY>
   /pending.json         slots held by permits Parks has not issued yet (collected here, see pending.py)
   /permits.json         issued permits, downloaded fresh before each pending read (permits.py)
   /record.json          the season record: each day's approved permits, frozen (record.py)
@@ -41,6 +43,9 @@ Environment
   PERMITS_FROM_MAP=1    use the permits read fresh at each pending read: each park's permit download
                         (permits.py) for today on; where a park's download failed, the uploaded
                         permits plus any the pending read's map shows that they lack
+  SERVER_BUILD=1        rebuild planner.json's daily half here after each permit download and each
+                        club.json upload (rebuild.py): the window, permits, free time, the home
+                        organisation's requests. The field catalogue stays as last uploaded.
 
   Pending requests (pending.py): PENDING_TIMES (default 05:00,11:00,17:00,23:00 New York; "off"),
   PENDING_DELAY (default 0.5 s), HOME_HOLDERS (the home organisation's holder names on Parks' map)
@@ -62,6 +67,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pending
+import rebuild
 import record
 
 APP = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +78,9 @@ HOST = os.environ.get("HOST", "127.0.0.1")   # Railway needs 0.0.0.0; the defaul
 UPLOAD_KEY = os.environ.get("UPLOAD_KEY", "")
 MAX_UPLOAD = 64 * 1024 * 1024
 FILES = {"planner.json": "application/json", "geo.json": "application/json", "logo.png": "image/png"}
+# club.json: the club's own requests (rebuild.py), uploaded after each permit sync; never served.
+UPLOADS = {**FILES, "club.json": "application/json"}
+SERVER_BUILD = os.environ.get("SERVER_BUILD", "").strip().lower() in ("1", "true", "yes")
 SERVED = {**FILES, "pending.json": "application/json",   # pending.json, permits.json and
           "record.json": "application/json",             # record.json are written here,
           "permits.json": "application/json"}            # never uploaded
@@ -192,6 +201,8 @@ def save_upload(name, body):
         doc = json.loads(body)          # refuse anything that is not whole, valid JSON
         if name == "planner.json" and not all(k in doc for k in ("fields", "parks", "held", "seasons")):
             raise ValueError("planner.json is missing fields, parks, held or seasons")
+        if name == "club.json" and not isinstance(doc.get("ours"), list):
+            raise ValueError("club.json has no ours list")
     elif not body.startswith(b"\x89PNG"):
         raise ValueError("logo.png is not a PNG")
     os.makedirs(DATA, exist_ok=True)
@@ -238,6 +249,8 @@ def status():
     # the record is written only once the map read after it finishes, hours later.
     import permits
     out["permits"] = {"lastRun": dict(permits.STATUS or last.get("permits") or {})}
+    # The server's own rebuild of the page's daily half (rebuild.py), when SERVER_BUILD is on.
+    out["rebuild"] = {"on": SERVER_BUILD, "last": dict(rebuild.STATUS)}
     try:
         with open(os.path.join(DATA, "permits.json")) as f:
             doc = json.load(f)
@@ -372,8 +385,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(503, "Uploads are off: UPLOAD_KEY is not set.", "text/plain")
         if not hmac.compare_digest(self.headers.get("X-Upload-Key") or "", UPLOAD_KEY):
             return self.send(403, "Wrong upload key.", "text/plain")
-        if name not in FILES:
-            return self.send(400, f"Upload one of: {', '.join(FILES)}", "text/plain")
+        if name not in UPLOADS:
+            return self.send(400, f"Upload one of: {', '.join(UPLOADS)}", "text/plain")
         size = int(self.headers.get("Content-Length") or 0)
         if not 0 < size <= MAX_UPLOAD:
             return self.send(413, "Empty or too large.", "text/plain")
@@ -386,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, f"Not saved: {e}", "text/plain")
         _gz.pop(name, None)
         log(f"upload {name}: {len(body):,} bytes")
+        if name == "club.json" and SERVER_BUILD and not pending.RUN_LOCK.locked():
+            threading.Thread(target=rebuild.run, args=(DATA, log), daemon=True).start()
         self.send(200, json.dumps({"saved": name, "bytes": len(body)}), "application/json")
 
 

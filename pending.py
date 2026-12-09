@@ -483,6 +483,16 @@ def _run_and_record(data_dir, log):
         except Exception as e:  # noqa: BLE001 — never stops the pending read
             pst = {"error": f"{type(e).__name__}: {e}", "blocked": False}
             log(f"permits: {pst['error']}")
+    # The page's daily half rebuilt from those permits (rebuild.py), when the server builds it.
+    if os.environ.get("SERVER_BUILD", "").strip().lower() in ("1", "true", "yes"):
+        try:
+            import rebuild
+            bst = rebuild.run(data_dir, log=log)
+        except Exception as e:  # noqa: BLE001 — never stops the pending read
+            bst = {"error": f"{type(e).__name__}: {e}"}
+            log(f"rebuild: {bst['error']}")
+        if pst is not None:
+            pst["rebuild"] = bst
     st = collect(data_dir, log=log)
     if st.get("error") != "a run is already going":
         if pst is not None:
