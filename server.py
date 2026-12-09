@@ -395,6 +395,9 @@ class Handler(BaseHTTPRequestHandler):
             st = pending.collect(DATA, limit=min(num("limit") or 5, 50), weeks_limit=min(num("weeks") or 1, 4),
                                  save=False, log=log)
             return self.send(200, json.dumps(st, indent=1), "application/json")
+        if pending.RUN_LOCK.locked():
+            return self.send(409, json.dumps({"started": False, "why": "a read is already going",
+                                              "watch": "/status"}), "application/json")
         threading.Thread(target=pending.run_and_record, args=(DATA, log), daemon=True).start()
         self.send(202, json.dumps({"started": True, "watch": "/status"}), "application/json")
 

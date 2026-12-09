@@ -459,8 +459,22 @@ def read_status(data_dir):
         return {}
 
 
+RUN_LOCK = threading.Lock()   # one download-then-read at a time: two at once doubled the pace
+                              # and Parks refused both after ~50 parks (2026-12-09)
+
+
 def run_and_record(data_dir, log=print):
     # Issued permits first (permits.py: ~200 requests, a few minutes), then the map read.
+    if not RUN_LOCK.acquire(blocking=False):
+        log("pending: a read is already going; this one is not started")
+        return {"error": "a run is already going"}
+    try:
+        return _run_and_record(data_dir, log)
+    finally:
+        RUN_LOCK.release()
+
+
+def _run_and_record(data_dir, log):
     pst = None
     if not LOCK.locked():
         try:

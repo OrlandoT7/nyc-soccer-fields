@@ -80,5 +80,26 @@ class Permits(unittest.TestCase):
             permits.fetch = saved
 
 
+    def test_status_names_what_a_failed_park_got_back(self):
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B"))
+                permits.fetch = lambda code, ua, timeout=30: (500, "Internal  error\npage")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                self.assertEqual(st["answers"], {"500 failed: Internal error page": [2, "A", "B"]})
+        finally:
+            permits.fetch = saved
+
+    def test_a_second_run_is_turned_away_while_one_is_going(self):
+        import pending
+        pending.RUN_LOCK.acquire()
+        try:
+            self.assertEqual(pending.run_and_record("/nowhere", log=lambda *a: None)["error"],
+                             "a run is already going")
+        finally:
+            pending.RUN_LOCK.release()
+
+
 if __name__ == "__main__":
     unittest.main()

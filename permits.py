@@ -132,7 +132,7 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
     codes = codes or sorted(want, key=lambda c: (old["parks"].get(c, ""), c))
     lo, hi = date.today().isoformat(), planner["rangeEnd"]
     st = {"started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parks": len(codes)}
-    seen, fresh, rows, refused_run = {}, {}, [], 0
+    seen, fresh, rows, refused_run, odd = {}, {}, [], 0, {}
     for code in codes:
         if refused_run >= 3:
             seen[code] = "skipped"
@@ -146,12 +146,15 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
                 verdict = "failed"
                 log(f"permits: {code} unreadable: {e}")
         seen[code] = verdict
+        if verdict != "ok":   # what a refused or failed park got back, for /status
+            k = f"{status} {verdict}: {' '.join(body[:80].split())}".strip()
+            odd.setdefault(k, []).append(code)
         if verdict in ("ok", "empty"):
             fresh[code] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         refused_run = refused_run + 1 if verdict == "refused" else 0
         time.sleep(delay)
     counts = {k: sum(1 for v in seen.values() if v == k) for k in ("ok", "empty", "refused", "failed", "skipped")}
-    st.update(counts, rows=len(rows), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    st.update(counts, answers={k: [len(v)] + v[:3] for k, v in odd.items()}, rows=len(rows), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
               blocked=counts["refused"] + counts["skipped"] > 0)
     if fresh:
         parks = {c: t for c, t in old["parks"].items() if c in want and c not in fresh}
