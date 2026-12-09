@@ -534,8 +534,9 @@ function slotFree(fi,d,busy){const f=D.fields[fi],h=f.hours;if(!h)return null;
 function mergePermits(doc){
   // A park counts when its download is newer than the uploaded permits (scrapedAt: New York wall
   // time, given generatedAt's offset).
-  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0],up=Date.parse(/[+-]\d\d:\d\d$|Z$/.test(D.scrapedAt)?D.scrapedAt:D.scrapedAt+off);
-  const parks=new Set(Object.entries(doc.parks||{}).filter(([,v])=>Date.parse(v)>up).map(([k])=>k));
+  // Per park (parkRead): a sweep spans runs, so one stamp let its day-old parks pass for newer.
+  const off=(String(D.generatedAt||'').match(/[+-]\d\d:\d\d$/)||[''])[0],at=x=>Date.parse(/[+-]\d\d:\d\d$|Z$/.test(x)?x:x+off);
+  const pr=D.parkRead||{},parks=new Set(Object.entries(doc.parks||{}).filter(([c,v])=>Date.parse(v)>at(pr[c]||D.scrapedAt)).map(([k])=>k));
   const out={parks,from:0,kept:0,gone:0,added:0,freedMin:0,unjoined:0};if(!parks.size)return out;
   const d0=Date.parse(D.rangeStart+'T00:00:00Z'),day=x=>Math.round((Date.parse(x+'T00:00:00Z')-d0)/864e5),last=day(D.rangeEnd);
   const t=new Date(),from=day(`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`);out.from=from;

@@ -8,9 +8,9 @@ year, and comes from the last upload. The rest changes daily, and this rebuilds 
 server holds:
 
     the window      today (New York) to the end of the Parks season after this one
-    held            each park's permits: permits.json where its download is newer than the
-                    permits planner.json was built from, else planner.json's own, moved to the new
-                    window
+    held            each park's permits: permits.json where its download is newer than when
+                    planner.json's permits for that park were read (parkRead), else planner.json's
+                    own, moved to the new window
     free            pnr-scraper's slot finder (find_available_slots.py) and its dusk step
                     (build_planner_data.py), the rules page's slotFree also follows: open 8 am,
                     close at the seasonal step raised to the latest close Parks has granted the
@@ -158,9 +158,13 @@ def rebuild(base, permits=None, club=None, today=None, now=None):
     parks, fields = base["parks"], base["fields"]
     field_ix = {(parks[f["p"]]["code"], f["id"]): i for i, f in enumerate(fields)}
 
-    # Which parks take the download: one newer than the permits base was built from.
+    # Which parks take the download: one newer than that park's permits in the base. parkRead is
+    # per park (a sweep spans runs, often two mornings); a base without it has scrapedAt for all.
     built = base["scrapedAt"]
-    fresh = {c: ny_minute(t) for c, t in (permits.get("parks") or {}).items() if ny_minute(t) > built}
+    read = {p["code"]: (base.get("parkRead") or {}).get(p["code"], built) for p in parks}
+    fresh = {c: ny_minute(t) for c, t in (permits.get("parks") or {}).items()
+             if c in read and ny_minute(t) > read[c]}
+    read.update(fresh)
 
     orgs, org_ix, types, type_ix = [], {}, [], {}
 
@@ -242,14 +246,11 @@ def rebuild(base, permits=None, club=None, today=None, now=None):
                         "end": min(b, end).isoformat(), "fullEnd": b.isoformat()})
         day = b + timedelta(days=1)
 
-    # The newest and oldest permits on the page: every park read anew, or the base's range widened.
-    times = sorted(fresh.values())
-    oldest = times[0] if len(fresh) == len(parks) else min([base.get("scrapedFrom", built)] + times)
     out = dict(base)
     out.update({
         "generatedAt": (now + pending.eastern_offset(now)).replace(tzinfo=None).isoformat(timespec="minutes")
         + _offset(now),
-        "scrapedAt": max([built] + times), "scrapedFrom": oldest,
+        "scrapedAt": max(read.values()), "scrapedFrom": min(read.values()), "parkRead": read,
         "rangeStart": start.isoformat(), "rangeEnd": end.isoformat(), "seasons": seasons, "dusk": dusks,
         "free": free, "held": held, "orgs": orgs, "orgKinds": [kind_of(o) for o in orgs], "types": types,
         "ours": ours, "statuses": statuses, "builtOn": "server",

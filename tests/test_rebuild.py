@@ -51,6 +51,18 @@ class Rebuild(unittest.TestCase):
         d = run(base(), p)
         self.assertEqual(len(d["held"]), 2)
 
+    def test_freshness_is_judged_per_park(self):
+        # A was read the day before the base's newest park: a download between the two is newer
+        # for A, and must replace it, but not for B.
+        b = base(parkRead={"A": "2098-05-31T10:00", "B": "2098-06-01T10:00"})
+        p = {"parks": {"A": "2098-06-01T12:00:00+00:00", "B": "2098-06-01T12:00:00+00:00"},   # 08:00 NY
+             "rows": [["A", "Soccer-01", "2098-06-03", 900, 960, "New Club", "Soccer", "", 0]]}
+        d = run(b, p)
+        orgs = {d["orgs"][h[4]] for h in d["held"]}
+        self.assertEqual(orgs, {"New Club", "B Club"})
+        self.assertEqual(d["parkRead"], {"A": "2098-06-01T08:00", "B": "2098-06-01T10:00"})
+        self.assertEqual((d["scrapedAt"], d["scrapedFrom"]), ("2098-06-01T10:00", "2098-06-01T08:00"))
+
     def test_the_window_moves_to_today_and_the_season_after(self):
         d = run(base(), today=date(2098, 9, 1))
         self.assertEqual((d["rangeStart"], d["rangeEnd"]), ("2098-09-01", "2099-03-31"))
