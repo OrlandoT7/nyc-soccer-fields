@@ -298,7 +298,10 @@ body{font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:g
 .fwk{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:4px 0 16px}
 .fwt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.fwt b{font-size:15px}
 .ftl{grid-template-columns:repeat(5,1fr)}.ftl b.o{color:var(--ours-ink)}.ftl b.pe{color:#ddd6fe}.ftl b{font-size:20px}
-.fwr{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;height:22px}
+.fwr{display:grid;grid-template-columns:36px minmax(0,1fr) 11em;gap:10px;align-items:center;height:22px}
+.fwc{font:12px var(--mono);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}.fwc .fa{color:#a78bfa}.fwc .fp{color:#ddd6fe}
+.wkd{font:11px/1 var(--mono);color:var(--mute);width:2.6em;flex:none}
+.strip .c[data-mwk]{cursor:pointer}
 .fwl{font:500 11px var(--mono);color:var(--mute);text-transform:uppercase}.fwr.off .fwl{color:var(--faint)}
 .fwb{height:14px;border-radius:5px}
 @media(max-width:600px){.ftl{grid-template-columns:repeat(3,1fr)}}
@@ -737,7 +740,7 @@ function mineLine(g,fi,lo,hi){
   const wk=[];for(let d=lo;d<=hi;d++)if(dateOf(d).getDay()===g.wd)wk.push(d);
   const hfd=holderFn(days);
   const cells=wk.map(d=>{const on=ds.includes(d),x=dayOf(fi,d),busy=!on&&x.allHeld.filter(h=>!h[6]&&h[2]<g.b&&h[3]>g.a);
-    return `<span class="c ${on?k:busy.length?'':'n'}" data-tip="${esc(`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}\n${on?`${ORG}${homeKind()?' · '+klab(homeKind()):''} · ${tm(g.a)}–${tm(g.b)} · ${g.st}`:busy.length?busy.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):'Not in this booking'}`)}"></span>`}).join('');
+    return `<span class="c ${on?k:busy.length?'':'n'}" data-mwk="${fi}:${d}:${g.a}" data-tip="${esc(`${DAYL[dateOf(d).getDay()]} ${fmt(dateOf(d)).slice(4)}\n${on?`${ORG}${homeKind()?' · '+klab(homeKind()):''} · ${tm(g.a)}–${tm(g.b)} · ${g.st}`:busy.length?busy.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):'Not in this booking'}`)}"></span>`}).join('');
   const hrs=(g.b-g.a)/60*ds.length,cost=rateOf(D.fields[fi])?ds.reduce((t,d)=>t+costOf(fi,d,g.a,g.b),0):0;
   return `<div class="fyb"><div class="fyh"><span class="wd ${k}">${DAYS[g.wd]}</span><span class="tmr2">${tm(g.a)}–${tm(g.b)}</span><span class="tag ${ap?'ap':'pe'}">${esc(g.st)}</span>
   <span class="then">${g.no?`#${g.no} · `:''}${fmt(dateOf(ds[0])).slice(4)} – ${fmt(dateOf(ds[ds.length-1])).slice(4)} · ${+hrs.toFixed(1)} hr${cost?` · ≈ ${usd(cost)}`:''}</span></div>
@@ -970,22 +973,31 @@ function rowHTML(r){
   const ty=typical(r.w.map(x=>({segs:msegs(x)}))),hf=holderFn(r.w),n=r.w.length;
   // The home organisation's week is approved only where Parks issued it the permit; else pending.
   const own=x=>x.st==='o'?(x.held.some(h=>h[6])?'o':'p'):x.st;
-  const cells=r.w.map(x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';const fq=x.st==='f'&&x.pend.length;return `<span class="c ${x.st==='h'?'':k}${fq?' fq':''}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):state.mk?`Free ${tm(x.S)}–${tm(x.E)}`:'Free for the slot')+(fq?`\nPending request${x.pend.length>1?'s':''} (not issued yet): ${x.pend.map(q=>`${q[6]||(q[5]?'#'+q[5]:'')} ${tm(q[2])}–${tm(q[3])}`.trim()).join(', ')}`:''):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`}).join('');
+  const cell=x=>{const k=own(x),who=x.st==='h'?x.held.map(h=>D.orgs[h[4]]).join(', '):k==='o'?ORG+' approved':k==='p'?ORG+' pending (not issued yet)':x.st==='q'?`pending request (not issued yet)${(n=>n.length?': '+n.join(', '):'')([...new Set(x.pend.map(q=>q[6]||(q[5]?'#'+q[5]:'')).filter(Boolean))])}`:x.st==='d'?'dark (no lights)':x.st==='x'?'closed':'free';const fq=x.st==='f'&&x.pend.length;return `<span class="c ${x.st==='h'?'':k}${fq?' fq':''}" data-mwk="${r.fi}:${x.d}:${x.S??state.s}" data-tip="${esc(`${DAYL[dateOf(x.d).getDay()]} ${fmt(dateOf(x.d)).slice(4)}\n${x.st==='f'?(state.mode==='all'?'Free '+freeRuns(x.segs,x.S,x.E).map(([a,b])=>`${tm(a)}–${tm(b)}`).join(', '):state.mk?`Free ${tm(x.S)}–${tm(x.E)}`:'Free for the slot')+(fq?`\nPending request${x.pend.length>1?'s':''} (not issued yet): ${x.pend.map(q=>`${q[6]||(q[5]?'#'+q[5]:'')} ${tm(q[2])}–${tm(q[3])}`.trim()).join(', ')}`:''):x.st==='h'?x.held.map(h=>`${D.orgs[h[4]]}${hkind(h)?' · '+klab(hkind(h)):''} · ${tm(h[2])}–${tm(h[3])}`).join('\n'):who[0].toUpperCase()+who.slice(1)}`)}"></span>`};const cells=r.w.map(cell).join('');
   const R=rateOf(r.f),sub=[r.f.surf||'Surface unknown',r.f.portable?lightsName(r.f,r.w[0]&&r.w[0].d):'',r.f.full?'full-size':'',r.f.youth?'youth only':'',R?`$${R}/hr${fieldLightsOn(r.f,r.w[0]&&r.w[0].d)?` + $${LIGHT_FEE} lights`:''}`:''].filter(Boolean).map(esc).join(' · ');
   return `<article class="frow" tabindex="0" data-fi="${r.fi}" aria-expanded="${sel===r.fi}">
   <div class="fl"><div class="fn2"><i class="dot" style="background:${pcCol(r)}"></i><span>${esc(r.f.id)}</span>${STAR(r.f)}<button class="lnk" data-map="${r.fi}" aria-label="Show ${esc(r.f.id)} on the map">Map</button>${r.f.lit?`<span title="${esc(lightsName(r.f))}" aria-label="${esc(lightsName(r.f))}">💡</span>`:''}</div><div class="note">${sub}${r.no?(n=>` · ${ORG}: ${[n.o?`<span class="o">${n.o} wk approved</span>`:'',n.p?`<span class="p">${n.p} wk pending</span>`:''].filter(Boolean).join(', ')}`)(r.w.reduce((n,x)=>{const k=own(x);if(k==='o'||k==='p')n[k]++;return n},{o:0,p:0})):''}</div></div>
   <div class="fr">${!n?'':state.mode==='all'?allDayLine(ty,r.w[0].S,r.w[0].E,hf):weeksLine(r.w)}
-  ${state.mode==='now'?'':`<div class="wkrow"><div class="strip">${cells}</div><span class="wkn"><b>${r.nf}</b>/${n} ${state.mk?'dates':'wks'}</span></div>`}
+  ${n?bar(ty,i=>segTip(ty,i,ty[i]==='h'?hf(i):ty[i]==='o'?ORG:'',state.mode==='now'?'Today':state.mk?`Most of ${daysName()}`:`Most ${DAYL[state.day]}s`),r.w.every(x=>x.S===r.w[0].S&&x.E===r.w[0].E)?[r.w[0].S,r.w[0].E]:[0,0]):''}
+  ${state.mode==='now'?'':stripsHTML(r,cell,cells)}
   ${D.pendingDoc&&n?(m=>m.size?`<p class="pqline sm"><i></i><b>${reqs(m.size)}</b> <span class="note">in the ${state.mode==='now'?'time':'days and hours'} shown · ${[...m].slice(0,4).map(([k,v])=>esc(v||(typeof k==='number'||/^\d+$/.test(k)?'#'+k:'name not published'))).join(', ')}${m.size>4?'…':''}</span></p>`:'')(new Map(r.w.flatMap(x=>(x.pend||[]).map(q=>[q[5]||`${q[1]}:${q[2]}`,q[6]||''])))):''}</div>
   </article>${sel===r.fi?`<div class="fdet">${detailHTML()}</div>`:''}`;
+}
+// The week strip: one block per week (or date), each opening the map on its date. With two or more
+// weekdays picked (Orlando, 2026-12-10) a labelled strip per weekday, Monday first.
+function stripsHTML(r,cell,cells){
+  const row=(ws,lab,html)=>`<div class="wkrow">${lab?`<span class="wkd">${lab}</span>`:''}<div class="strip">${html}</div><span class="wkn"><b>${ws.filter(x=>x.st==='f').length}</b>/${ws.length} ${state.mk?'dates':'wks'}</span></div>`;
+  if(!(state.mk&&state.days.length>1))return row(r.w,'',cells);
+  return [1,2,3,4,5,6,0].map(wd=>{const ws=r.w.filter(x=>dateOf(x.d).getDay()===wd);return ws.length?row(ws,DAYS[wd],ws.map(cell).join('')):''}).join('');
 }
 // The home organisation's time at a glance: totals, then one bar per weekday whose shade is how many
 // fields it holds at that time (purple approved, light purple pending only).
 function mineWeekHTML(){
   const A=[...Array(7)].map(()=>[...Array(NSEG)].map(()=>({a:new Map(),p:new Map()})));
+  const N=[...Array(7)].map(()=>({a:new Set(),p:new Set()}));   // permits per weekday (Orlando, 2026-12-10)
   let ah=0,ph=0,cost=0;const parks=new Set();
   for(const r of res){parks.add(r.f.p);for(const g of r.fg){const ap=g.st==='Approved',wd=(g.wd+6)%7,m=(g.b-g.a)/60*g.dates.length;
-    ap?ah+=m:ph+=m;if(ap&&rateOf(r.f))cost+=g.dates.reduce((t,d)=>t+costOf(r.fi,d,g.a,g.b),0);
+    ap?ah+=m:ph+=m;N[wd][ap?'a':'p'].add(g.no||`${r.fi}:${g.a}:${g.b}`);if(ap&&rateOf(r.f))cost+=g.dates.reduce((t,d)=>t+costOf(r.fi,d,g.a,g.b),0);
     for(let i=0;i<NSEG;i++){const t=D0+i*SEG;if(t>=g.a&&t<g.b)(ap?A[wd][i].a:A[wd][i].p).set(r.fi,`${D.parks[r.f.p].name} ${r.f.id}${g.no?` #${g.no}`:''}`)}}}
   const max=Math.max(1,...A.flat().map(c=>c.a.size+c.p.size));
   const shade=c=>{const n=c.a.size+c.p.size;if(!n)return 'var(--x1)';const al=Math.round(40+60*n/max);return `color-mix(in srgb,${c.a.size?'#7c3aed':COL.p} ${al}%,var(--x1))`};
@@ -994,12 +1006,14 @@ function mineWeekHTML(){
     const id=tipId(i=>{const c=segs[i],t=D0+i*SEG;if(!c.a.size&&!c.p.size)return `<div class="tph">${DAYL[wd]}s ${tm(t)}</div><div class="tpw">No ${ORG} time</div>`;
       const L=(m,lab,col)=>m.size?`<div class="tpl"><i class="sw" style="background:${col}"></i><b>${m.size} ${lab}</b></div><div class="tpw">${[...m.values()].slice(0,6).map(esc).join('<br>')}${m.size>6?`<br>+${m.size-6} more`:''}</div>`:'';
       return `<div class="tph">${DAYL[wd]}s ${tm(t)}–${tm(t+SEG)}</div>${L(c.a,'approved','var(--ours)')}${L(c.p,'pending',COL.p)}`});
-    return `<div class="fwr${any?'':' off'}"><span class="fwl">${DAYS[wd]}</span><div class="fwb" style="background:linear-gradient(90deg,${st.join(',')})" data-tf="${id}"></div></div>`}).join('');
+    const na=N[w].a.size,np=N[w].p.size,pl=n=>n===1?'':'s';
+    const cnt=[na?`<span class="fa">${na} approved</span>`:'',np?`<span class="fp">${np} pending</span>`:''].filter(Boolean).join(' · ');
+    return `<div class="fwr${any?'':' off'}"><span class="fwl">${DAYS[wd]}</span><div class="fwb" style="background:linear-gradient(90deg,${st.join(',')})" data-tf="${id}"></div><span class="fwc" title="${na+np} permit${pl(na+np)}${np?', '+np+' not issued yet':''}">${cnt}</span></div>`}).join('');
   const pos=m=>(m-D0)/(D1-D0)*100;
   const tile=(v,l,c='')=>`<div><b class="${c}">${v}</b><small>${l}</small></div>`;
   return `<section class="fwk"><div class="fwt"><b>${ORG}'s week</b><span class="note">${esc(range()[2])} · darker means more fields at once</span></div>
   <div class="cnt ftl">${tile(Math.round(ah).toLocaleString('en-US'),'Approved hr','o')}${tile(Math.round(ph).toLocaleString('en-US'),'Pending hr','pe')}${tile(res.length,'Fields')}${tile(parks.size,'Parks')}${tile(usd(cost),'Approved cost')}</div>
-  ${rows}<div class="ticks" style="margin-left:46px">${[[480,'8 am'],[720,'12 pm'],[960,'4 pm'],[1200,'8 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div></section>`;
+  ${rows}<div class="ticks" style="margin-left:46px;margin-right:calc(11em + 10px)">${[[480,'8 am'],[720,'12 pm'],[960,'4 pm'],[1200,'8 pm']].map(([m,t])=>`<span style="left:${pos(m)}%">${t}</span>`).join('')}</div></section>`;
 }
 function listHTML(){
   const [,,name]=range(),n=res.dates.length;
@@ -1013,7 +1027,7 @@ function listHTML(){
     if(g.p.boro!==last){last=g.p.boro;const gs=res.parks.filter(x=>x.p.boro===last);body+=`<h3 class="boro"><span>${esc(BORO[last]||'Borough unknown')}</span><span>${gs.length} park${gs.length===1?'':'s'}</span></h3>`}
     const ll=g.p.ll;
     body+=`<section class="park"><header class="ph"><div><h3>${esc(g.p.name)}</h3><div class="note">${state.mine?`${ORG} on ${g.rows.length} field${g.rows.length===1?'':'s'}`:`${state.mk?g.rows.filter(r=>r.nf>0).length:g.every} of ${g.rows.length} field${g.rows.length===1?'':'s'} `}${state.mine?'':state.mk?'free on some of these dates':state.mode==='now'?'free now':state.mode==='all'?'with a free hour every week':'free every week'}${g.p.nb?' · '+esc(g.p.nb):''}</div>${transitHTML(g.p)}</div>
-    <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
+    <div class="acts"><button class="btn sm" data-map="${g.rows[0].fi}">Map</button>${(r=>`<a class="btn sm" href="${esc(parksMapURL(r.fi,searchDay(),state.s))}" target="_blank" rel="noopener"${D.fields[r.fi].sys?'':` title="${esc(NOMAP)}"`}>NYC Parks map →</a>`)(g.rows.find(r=>D.fields[r.fi].sys)||g.rows[0])}${ll?`<a class="btn sm" href="https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Directions →</a>`:''}</div></header>
     ${g.rows.map(rowHTML).join('')}</section>`}}
   const sortTG=`<span class="tg sorttg" role="group" aria-label="Order parks"><button data-sort="name" aria-pressed="${state.sort!=='free'}">A–Z</button><button data-sort="free" aria-pressed="${state.sort==='free'}">Most free</button></span>`;
   return `<div class="meta"><span>${sortTG} ${res.parks.length} parks · ${res.length} fields · ${esc(slotLabel())}${state.mode==='now'&&!state.mine?'':state.mk&&!state.mine?` · ${n===1?fmt(dateOf(res.dates[0])):`${n} dates${n?`, ${fmt(dateOf(res.dates[0]))} – ${fmt(dateOf(res.dates[n-1]))}`:''}`}`:` · ${esc(name)}${state.mine?'':`, ${n} weeks`}`}</span><span>Permits downloaded from NYC Parks ${fmt(sc)}</span></div>
@@ -1109,11 +1123,15 @@ function freshBanner(){
 }
 function mapNow(){const n=new Date(),m=Math.floor((n.getHours()*60+n.getMinutes())/SEG)*SEG;
   if(m>D1-SEG)mt={d:clampD(todayIdx()+1),t:D0};else mt={d:clampD(todayIdx()),t:Math.max(D0,m)}}
-function mapFromSearch(){
-  if(state.mode==='now')return mapNow();
+// The first date the search covers from today on: where the map and Parks' map open.
+function searchDay(){
+  if(state.mode==='now')return clampD(todayIdx());
   const [a,b]=range(),hi=Math.min(last(),dayIdx(b));let d=Math.max(0,todayIdx(),dayIdx(a));
   while(d<=hi&&!state.days.includes(dateOf(d).getDay()))d++;
-  mt={d:d>hi?clampD(todayIdx()):d,t:Math.max(D0,Math.min(D1-SEG,state.s))};
+  return d>hi?clampD(todayIdx()):d}
+function mapFromSearch(){
+  if(state.mode==='now')return mapNow();
+  mt={d:searchDay(),t:Math.max(D0,Math.min(D1-SEG,state.s))};
 }
 // Weeks run Sunday to Saturday, as on Parks' map.
 const wkStart=d=>d-dateOf(d).getDay();
@@ -1617,7 +1635,9 @@ function stopPlay(){if(playT){clearInterval(playT);playT=null;const b=$('#mplay'
 // Now moves on its own: redraw the results each minute while it is showing.
 setInterval(()=>{if(state.mode==='now'&&view==='find'&&!document.hidden)renderList()},60000);
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,article.frow,a#navFind,a#navMap,a#navPast,[data-pse]');if(!t)return;
+  const t=e.target.closest('button,[data-mwk],article.frow,a#navFind,a#navMap,a#navPast,[data-pse]');if(!t)return;
+  if(t.dataset.mwk){e.stopPropagation();const [fi,d,m]=t.dataset.mwk.split(':').map(Number);sel=fi;
+    mt={d:clampD(d),t:Math.max(D0,Math.min(D1-SEG,m))};location.hash='map';if(view==='map')openMap();return}
   if(t.id==='navPast'){e.preventDefault();location.hash='past';return}
   if(t.dataset.pse!==undefined){pastSel=+t.dataset.pse;renderPast();return}
   if(t.id==='navFind'){e.preventDefault();history.replaceState(null,'',' ');setView('find');return}
