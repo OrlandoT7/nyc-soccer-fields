@@ -125,6 +125,101 @@ class Permits(unittest.TestCase):
         finally:
             permits.fetch = saved
 
+    def test_a_blocked_download_is_caught_up_and_counted_as_one(self):
+        """2026-12-10 11:00: Parks refused after 171 of 197 parks and the rest were skipped."""
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B", "C", "D", "E", "F"))
+                calls = []
+                # First pass: A and B answer, then three refusals stop it (F skipped).
+                permits.fetch = lambda code, ua, timeout=30: (calls.append(code), (200, HEAD + ROW) if code in "AB" else (202, ""))[1]
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                self.assertEqual((st["ok"], st["refused"], st["skipped"], st["blocked"]), (2, 3, 1, True))
+                self.assertEqual(permits.unread(d, st["started"]), ["C", "D", "E", "F"])
+                calls.clear()
+                permits.fetch = lambda code, ua, timeout=30: (calls.append(code), (200, HEAD + ROW) if code != "E" else (404, ""))[1]
+                slept = []
+                cst = permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=slept.append)
+                self.assertEqual(calls, ["C", "D", "E", "F"])   # only the unread parks, never A or B again
+                self.assertEqual((cst["ok"], cst["empty"]), (3, 1))
+                self.assertEqual((st["parks"], st["ok"], st["empty"], st["refused"], st["skipped"]), (6, 5, 1, 0, 0))
+                self.assertFalse(st["blocked"])
+                self.assertEqual(st["firstPass"]["refused"], 3)
+                self.assertEqual(permits.STATUS["ok"], 5)
+                with open(os.path.join(d, "permits.json")) as f:
+                    doc = json.load(f)
+                self.assertEqual(sorted(doc["parks"]), ["A", "B", "C", "D", "E", "F"])
+                self.assertEqual(sorted(r[0] for r in doc["rows"]), ["A", "B", "C", "D", "F"])
+                self.assertEqual(permits.unread(d, st["started"]), [])
+        finally:
+            permits.fetch = saved
+
+    def test_the_catch_up_waits_out_the_block(self):
+        from datetime import datetime, timedelta
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A",))
+                permits.fetch = lambda code, ua, timeout=30: (202, "")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                ended = datetime.fromisoformat(st["finished"])
+                slept = []
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=slept.append,
+                                 now=ended + timedelta(minutes=5))
+                self.assertEqual(slept, [15 * 60])
+                slept.clear()
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=slept.append,
+                                 now=ended + timedelta(hours=2))
+                self.assertEqual(slept, [])
+        finally:
+            permits.fetch = saved
+
+    def test_still_blocked_after_the_catch_up_says_so(self):
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B", "C", "D", "E"))
+                permits.fetch = lambda code, ua, timeout=30: (200, HEAD + ROW) if code == "A" else (202, "")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                permits.fetch = lambda code, ua, timeout=30: (202, "")
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=lambda s: None)
+                self.assertTrue(st["blocked"])
+                self.assertEqual((st["parks"], st["ok"], st["refused"], st["skipped"]), (5, 1, 3, 1))
+        finally:
+            permits.fetch = saved
+
+    def test_nothing_to_catch_up_reads_nothing(self):
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B"))
+                permits.fetch = lambda code, ua, timeout=30: (404, "")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                permits.fetch = lambda code, ua, timeout=30: self.fail("read a park that had answered")
+                self.assertIsNone(permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None,
+                                                   sleep=lambda s: self.fail("waited for nothing")))
+                self.assertNotIn("catchUp", st)
+        finally:
+            permits.fetch = saved
+
+    def test_a_park_added_by_a_new_planner_is_caught_up(self):
+        """2026-12-10: planner.json went 197 -> 205 parks at 11:31, mid-read."""
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A",))
+                permits.fetch = lambda code, ua, timeout=30: (404, "")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)
+                planner(d, codes=("A", "N"))
+                asked = []
+                permits.fetch = lambda code, ua, timeout=30: (asked.append(code), (404, ""))[1]
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=lambda s: None)
+                self.assertEqual(asked, ["N"])
+                self.assertEqual((st["parks"], st["empty"]), (2, 2))
+        finally:
+            permits.fetch = saved
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -244,7 +244,8 @@ def status():
     except Exception:  # noqa: BLE001 — no file yet is a state, not an error
         pass
     # The permit download (permits.py): the last attempt, and what the saved permits.json holds,
-    # counts only. `blocked`: Parks refused it, and the page fell back to the uploaded permits.
+    # counts only. `blocked`: Parks refused it and parks were still unread after the catch-up
+    # (permits.catch_up), so the page fell back to the uploaded permits for those.
     # The download this server ran last, as soon as it ends (permits.STATUS), else the recorded one:
     # the record is written only once the map read after it finishes, hours later.
     import permits

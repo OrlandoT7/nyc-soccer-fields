@@ -24,9 +24,13 @@ or on a later day is 1440; `age` is "Y"/"A" from an event name ending "- Youth"/
 is 1 for a holder in HOME_HOLDERS.
 
 Parks' bot protection answers a refused request with a 202 challenge page; from a home address it
-cuts in after about 110 quick requests. Three refusals in a row stop the download (the rest are
-"skipped"): those parks keep their last download, or planner.json's, and /status says the download
-was blocked, which the club's morning check reports.
+cuts in after about 110 quick requests, and here after about 170 (2026-12-10: 171 of 197). Three
+refusals in a row stop the download (the rest are "skipped"): those parks keep their last download,
+or planner.json's. After the pending read (2.5 h later, and never sooner than CATCHUP_GAP after the
+download ended) catch_up re-reads every park planner.json has that did not answer since the download
+started: the skipped and refused ones, and any park a planner.json uploaded meanwhile added. /status
+then counts both passes as one, and says the download was blocked only when parks are still unread
+after the catch-up, which the club's morning check reports.
 
 Environment: PERMITS_DELAY seconds between requests (default 3); HOME_HOLDERS as pending.py.
 """
@@ -46,6 +50,10 @@ URL = "https://www.nycgovparks.org/permits/field-and-court/issued/{}/csv"
 HEADER = ["Start", "End", "Field", "Sport or Event Type", "Event Name", "Organization", "Event Status"]
 AGE = re.compile(r"-\s*(Youth|Adult)\b", re.I)
 STATUS = {}   # the last download, for /status
+COUNTS = ("ok", "empty", "refused", "failed", "skipped")
+# Seconds between the end of the download and the start of its catch-up. On the Mac (pnr-scraper)
+# Parks' block lasted 17-19 minutes after the last request; a catch-up inside it reads nothing.
+CATCHUP_GAP = 20 * 60
 
 
 def fetch(code, ua, timeout=30):
@@ -143,10 +151,7 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
         planner = json.load(f)
     old = _load(data_dir)
     want = sorted({p["code"] for p in planner.get("parks", [])})
-    # Parks holding one of the club's priority fields first (Orlando, 2026-12-09), then the rest;
-    # within each, the park answered longest ago first.
-    pri = {planner["parks"][f["p"]]["code"] for f in planner.get("fields", []) if f.get("pri")}
-    codes = codes or sorted(want, key=lambda c: (c not in pri, old["parks"].get(c, ""), c))
+    codes = codes or _in_order(planner, old, want)
     lo, hi = date.today().isoformat(), planner["rangeEnd"]
     st = {"started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parks": len(codes)}
     seen, fresh, rows, refused_run, odd = {}, {}, [], 0, {}
@@ -170,7 +175,7 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
             fresh[code] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         refused_run = refused_run + 1 if verdict == "refused" else 0
         time.sleep(delay)
-    counts = {k: sum(1 for v in seen.values() if v == k) for k in ("ok", "empty", "refused", "failed", "skipped")}
+    counts = {k: sum(1 for v in seen.values() if v == k) for k in COUNTS}
     st.update(counts, answers={k: [len(v)] + v[:3] for k, v in odd.items()}, rows=len(rows), finished=datetime.now(timezone.utc).isoformat(timespec="seconds"),
               blocked=counts["refused"] + counts["skipped"] > 0)
     if fresh:
@@ -186,3 +191,52 @@ def collect(data_dir, ua, delay=None, log=print, codes=None):
     STATUS.update(st)
     log(f"permits: {counts} parks, {len(rows)} permits")
     return st
+
+
+def _in_order(planner, old, codes):
+    """Parks holding one of the club's priority fields first (Orlando, 2026-12-09), then the rest;
+    within each, the park answered longest ago first."""
+    pri = {planner["parks"][f["p"]]["code"] for f in planner.get("fields", []) if f.get("pri")}
+    return sorted(codes, key=lambda c: (c not in pri, old["parks"].get(c, ""), c))
+
+
+def unread(data_dir, since):
+    """The parks planner.json has that have not answered since `since` (ISO UTC), in read order."""
+    with open(os.path.join(data_dir, "planner.json")) as f:
+        planner = json.load(f)
+    old = _load(data_dir)
+    want = sorted({p["code"] for p in planner.get("parks", [])})
+    return _in_order(planner, old, [c for c in want if old["parks"].get(c, "") < since])
+
+
+def catch_up(data_dir, ua, st, delay=None, log=print, sleep=time.sleep, now=None):
+    """Re-read the parks the download `st` did not answer, and fold the result into `st`.
+
+    None when every park answered. Otherwise waits until CATCHUP_GAP after the download ended,
+    reads the rest, and counts both passes as one: ok and empty are the two passes' sum, refused,
+    failed and skipped what is still unread, and `blocked` is true only if a park still is. The
+    first pass's own counts are kept under firstPass, the catch-up's under catchUp."""
+    if st.get("error") or not st.get("started"):
+        return None
+    codes = unread(data_dir, st["started"])
+    if not codes:
+        return None
+    now = now or datetime.now(timezone.utc)
+    ended = datetime.fromisoformat(st.get("finished") or st["started"])
+    wait = CATCHUP_GAP - (now - ended).total_seconds()
+    if wait > 0:
+        log(f"permits: catch-up of {len(codes)} parks in {wait / 60:.0f} min")
+        sleep(wait)
+    cst = collect(data_dir, ua, delay=delay, log=log, codes=codes)
+    first = {k: st.get(k, 0) for k in COUNTS}
+    st.update(firstPass=first,
+              catchUp={k: cst.get(k) for k in ("started", "finished", "parks", *COUNTS, "rows", "answers")},
+              parks=first["ok"] + first["empty"] + len(codes),
+              ok=first["ok"] + cst["ok"], empty=first["empty"] + cst["empty"],
+              refused=cst["refused"], failed=cst["failed"], skipped=cst["skipped"],
+              rows=st.get("rows", 0) + cst["rows"], blocked=cst["blocked"])
+    STATUS.clear()
+    STATUS.update(st)
+    log(f"permits: catch-up read {cst['ok'] + cst['empty']} of {len(codes)} parks"
+        f"{' — still blocked' if cst['blocked'] else ''}")
+    return cst

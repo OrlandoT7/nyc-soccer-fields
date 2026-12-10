@@ -166,6 +166,43 @@ class Pending(unittest.TestCase):
         self.assertEqual(pending.next_run(now, ["05:00", "17:30"]), datetime(2026, 12, 8, 17, 30))
         self.assertEqual(pending.next_run(datetime(2026, 12, 8, 18, 0), ["05:00", "17:30"]), datetime(2026, 12, 9, 5, 0))
 
+    def test_the_catch_up_runs_after_the_pending_read_and_is_recorded(self):
+        import permits
+        order = []
+        saved = (permits.collect, permits.catch_up, pending.collect)
+        try:
+            permits.collect = lambda d, ua, log=print: (order.append("download"), {"started": "x", "blocked": True})[1]
+
+            def catch_up(d, ua, st, log=print):
+                order.append("catch-up")
+                st["catchUp"] = {"ok": 1}
+                return st["catchUp"]
+            permits.catch_up = catch_up
+            pending.collect = lambda d, log=print: (order.append("pending"), {"ok": True})[1]
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.run_and_record(d, log=lambda *a: None)
+            self.assertEqual(order, ["download", "pending", "catch-up"])
+            self.assertEqual(st["permits"]["catchUp"], {"ok": 1})
+        finally:
+            permits.collect, permits.catch_up, pending.collect = saved
+
+    def test_a_failed_catch_up_never_loses_the_pending_read(self):
+        import permits
+        saved = (permits.collect, permits.catch_up, pending.collect)
+        try:
+            permits.collect = lambda d, ua, log=print: {"started": "x", "blocked": True}
+
+            def boom(*a, **k):
+                raise OSError("disk")
+            permits.catch_up = boom
+            pending.collect = lambda d, log=print: {"ok": True}
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.run_and_record(d, log=lambda *a: None)
+            self.assertTrue(st["ok"])
+            self.assertEqual(st["permits"]["catchUpError"], "OSError: disk")
+        finally:
+            permits.collect, permits.catch_up, pending.collect = saved
+
 
 if __name__ == "__main__":
     unittest.main()

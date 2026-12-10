@@ -484,21 +484,39 @@ def _run_and_record(data_dir, log):
             pst = {"error": f"{type(e).__name__}: {e}", "blocked": False}
             log(f"permits: {pst['error']}")
     # The page's daily half rebuilt from those permits (rebuild.py), when the server builds it.
-    if os.environ.get("SERVER_BUILD", "").strip().lower() in ("1", "true", "yes"):
-        try:
-            import rebuild
-            bst = rebuild.run(data_dir, log=log)
-        except Exception as e:  # noqa: BLE001 — never stops the pending read
-            bst = {"error": f"{type(e).__name__}: {e}"}
-            log(f"rebuild: {bst['error']}")
-        if pst is not None:
-            pst["rebuild"] = bst
+    bst = _rebuild(data_dir, log)
+    if pst is not None and bst is not None:
+        pst["rebuild"] = bst
     st = collect(data_dir, log=log)
+    # The parks Parks refused before the read, read again now the block is long over (permits.py),
+    # and the page rebuilt again from them.
+    if pst is not None:
+        try:
+            import permits
+            if permits.catch_up(data_dir, UA, pst, log=log) is not None:
+                bst = _rebuild(data_dir, log)
+                if bst is not None:
+                    pst["catchUp"]["rebuild"] = bst
+        except Exception as e:  # noqa: BLE001 — never loses the pending read just made
+            pst["catchUpError"] = f"{type(e).__name__}: {e}"
+            log(f"permits: catch-up {pst['catchUpError']}")
     if st.get("error") != "a run is already going":
         if pst is not None:
             st["permits"] = pst
         _record(data_dir, st)
     return st
+
+
+def _rebuild(data_dir, log):
+    """rebuild.run's status when the server builds the page (SERVER_BUILD), else None."""
+    if os.environ.get("SERVER_BUILD", "").strip().lower() not in ("1", "true", "yes"):
+        return None
+    try:
+        import rebuild
+        return rebuild.run(data_dir, log=log)
+    except Exception as e:  # noqa: BLE001 — never stops the pending read
+        log(f"rebuild: {type(e).__name__}: {e}")
+        return {"error": f"{type(e).__name__}: {e}"}
 
 
 def next_run(now, times):
