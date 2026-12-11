@@ -166,23 +166,74 @@ class Pending(unittest.TestCase):
         self.assertEqual(pending.next_run(now, ["05:00", "17:30"]), datetime(2026, 12, 8, 17, 30))
         self.assertEqual(pending.next_run(datetime(2026, 12, 8, 18, 0), ["05:00", "17:30"]), datetime(2026, 12, 9, 5, 0))
 
-    def test_the_catch_up_runs_after_the_pending_read_and_is_recorded(self):
+    def test_the_catch_up_runs_during_the_pending_read_and_is_recorded(self):
+        """2026-12-10 17:00: the catch-up waited 2 h 46 min for the pending read; it need not."""
         import permits
-        order = []
+        import threading
+        order, caught = [], threading.Event()
         saved = (permits.collect, permits.catch_up, pending.collect)
         try:
             permits.collect = lambda d, ua, log=print: (order.append("download"), {"started": "x", "blocked": True})[1]
 
-            def catch_up(d, ua, st, log=print):
+            def catch_up(d, ua, st, log=print, gap=0):
                 order.append("catch-up")
-                st["catchUp"] = {"ok": 1}
+                st.update(catchUp={"ok": 1}, blocked=False)
+                caught.set()
                 return st["catchUp"]
             permits.catch_up = catch_up
-            pending.collect = lambda d, log=print: (order.append("pending"), {"ok": True})[1]
+
+            def read(d, log=print):
+                order.append("pending started")
+                self.assertTrue(caught.wait(5), "the catch-up waited for the pending read")
+                order.append("pending finished")
+                return {"ok": True}
+            pending.collect = read
             with tempfile.TemporaryDirectory() as d:
                 st = pending.run_and_record(d, log=lambda *a: None)
-            self.assertEqual(order, ["download", "pending", "catch-up"])
+            self.assertEqual(order[0], "download")
+            self.assertEqual(order[-1], "pending finished")
             self.assertEqual(st["permits"]["catchUp"], {"ok": 1})
+        finally:
+            permits.collect, permits.catch_up, pending.collect = saved
+
+    def test_a_refused_catch_up_tries_once_more_after_a_longer_gap(self):
+        import permits
+        gaps = []
+        saved = (permits.collect, permits.catch_up, pending.collect)
+        try:
+            permits.collect = lambda d, ua, log=print: {"started": "x", "blocked": True}
+
+            def catch_up(d, ua, st, log=print, gap=0):
+                gaps.append(gap)
+                st.update(catchUp={"attempt": len(gaps)}, blocked=True)
+                return st["catchUp"]
+            permits.catch_up = catch_up
+            pending.collect = lambda d, log=print: {"ok": True}
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.run_and_record(d, log=lambda *a: None)
+            self.assertEqual(gaps, list(permits.CATCHUP_GAPS))
+            self.assertEqual(len(gaps), 2)
+            self.assertGreater(gaps[1], gaps[0])
+            self.assertEqual(st["permits"]["catchUp"], {"attempt": 2})
+        finally:
+            permits.collect, permits.catch_up, pending.collect = saved
+
+    def test_a_catch_up_that_reads_everything_is_not_repeated(self):
+        import permits
+        calls = []
+        saved = (permits.collect, permits.catch_up, pending.collect)
+        try:
+            permits.collect = lambda d, ua, log=print: {"started": "x", "blocked": True}
+
+            def catch_up(d, ua, st, log=print, gap=0):
+                calls.append(gap)
+                st.update(catchUp={}, blocked=False)
+                return st["catchUp"]
+            permits.catch_up = catch_up
+            pending.collect = lambda d, log=print: {"ok": True}
+            with tempfile.TemporaryDirectory() as d:
+                pending.run_and_record(d, log=lambda *a: None)
+            self.assertEqual(len(calls), 1)
         finally:
             permits.collect, permits.catch_up, pending.collect = saved
 

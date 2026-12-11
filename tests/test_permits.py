@@ -175,6 +175,32 @@ class Permits(unittest.TestCase):
         finally:
             permits.fetch = saved
 
+    def test_a_second_catch_up_waits_from_the_first_and_reads_only_what_is_left(self):
+        from datetime import datetime, timedelta
+        saved = permits.fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                planner(d, codes=("A", "B", "C", "D", "E", "F"))
+                permits.fetch = lambda code, ua, timeout=30: (200, HEAD + ROW) if code == "A" else (202, "")
+                st = permits.collect(d, "ua", delay=0, log=lambda *a: None)   # A; B-D refused; E, F skipped
+                permits.fetch = lambda code, ua, timeout=30: (200, HEAD + ROW) if code == "B" else (202, "")
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=lambda s: None)
+                self.assertTrue(st["blocked"])
+                self.assertEqual(st["catchUp"]["attempt"], 1)
+                ended = datetime.fromisoformat(st["catchUp"]["finished"])
+                asked, slept = [], []
+                permits.fetch = lambda code, ua, timeout=30: (asked.append(code), (200, HEAD + ROW))[1]
+                permits.catch_up(d, "ua", st, delay=0, log=lambda *a: None, sleep=slept.append,
+                                 now=ended + timedelta(minutes=10), gap=permits.CATCHUP_GAPS[1])
+                self.assertEqual(slept, [permits.CATCHUP_GAPS[1] - 10 * 60])   # from the first catch-up, not the download
+                self.assertEqual(sorted(asked), ["C", "D", "E", "F"])
+                self.assertFalse(st["blocked"])
+                self.assertEqual(st["catchUp"]["attempt"], 2)
+                self.assertEqual(st["firstPass"]["ok"], 1)   # still the download's own counts
+                self.assertEqual((st["parks"], st["ok"], st["refused"], st["skipped"]), (6, 6, 0, 0))
+        finally:
+            permits.fetch = saved
+
     def test_still_blocked_after_the_catch_up_says_so(self):
         saved = permits.fetch
         try:

@@ -487,24 +487,38 @@ def _run_and_record(data_dir, log):
     bst = _rebuild(data_dir, log)
     if pst is not None and bst is not None:
         pst["rebuild"] = bst
+    # The parks Parks refused, read again once its block is over (permits.py), alongside the pending
+    # read rather than after it: that read takes ~2.75 h (Orlando, 2026-12-10: too long to wait).
+    catch = None
+    if pst is not None and not pst.get("error"):
+        catch = threading.Thread(target=_catch_up, args=(data_dir, pst, log), name="permits-catch-up", daemon=True)
+        catch.start()
     st = collect(data_dir, log=log)
-    # The parks Parks refused before the read, read again now the block is long over (permits.py),
-    # and the page rebuilt again from them.
-    if pst is not None:
-        try:
-            import permits
-            if permits.catch_up(data_dir, UA, pst, log=log) is not None:
-                bst = _rebuild(data_dir, log)
-                if bst is not None:
-                    pst["catchUp"]["rebuild"] = bst
-        except Exception as e:  # noqa: BLE001 — never loses the pending read just made
-            pst["catchUpError"] = f"{type(e).__name__}: {e}"
-            log(f"permits: catch-up {pst['catchUpError']}")
+    if catch is not None:
+        catch.join()
     if st.get("error") != "a run is already going":
         if pst is not None:
             st["permits"] = pst
         _record(data_dir, st)
     return st
+
+
+def _catch_up(data_dir, pst, log):
+    """Up to len(permits.CATCHUP_GAPS) catch-ups of the parks the download `pst` missed, the page
+    rebuilt after each one that read something. Stops once none is left unread."""
+    try:
+        import permits
+        for gap in permits.CATCHUP_GAPS:
+            if permits.catch_up(data_dir, UA, pst, log=log, gap=gap) is None:
+                return
+            bst = _rebuild(data_dir, log)
+            if bst is not None:
+                pst["catchUp"]["rebuild"] = bst
+            if not pst.get("blocked"):
+                return
+    except Exception as e:  # noqa: BLE001 — never loses the pending read going on beside it
+        pst["catchUpError"] = f"{type(e).__name__}: {e}"
+        log(f"permits: catch-up {pst['catchUpError']}")
 
 
 def _rebuild(data_dir, log):

@@ -26,11 +26,13 @@ is 1 for a holder in HOME_HOLDERS.
 Parks' bot protection answers a refused request with a 202 challenge page; from a home address it
 cuts in after about 110 quick requests, and here after about 170 (2026-12-10: 171 of 197). Three
 refusals in a row stop the download (the rest are "skipped"): those parks keep their last download,
-or planner.json's. After the pending read (2.5 h later, and never sooner than CATCHUP_GAP after the
-download ended) catch_up re-reads every park planner.json has that did not answer since the download
-started: the skipped and refused ones, and any park a planner.json uploaded meanwhile added. /status
-then counts both passes as one, and says the download was blocked only when parks are still unread
-after the catch-up, which the club's morning check reports.
+or planner.json's. CATCHUP_GAPS[0] after the download ended (alongside the pending read, which uses
+another address on the same site and was never refused for it: 2026-12-10, 13,186 requests straight
+after a refused download) catch_up re-reads every park planner.json has that did not answer since the
+download started: the skipped and refused ones, and any park a planner.json uploaded meanwhile added.
+Refused again, it tries once more CATCHUP_GAPS[1] after that (Orlando, 2026-12-10: finish the job well
+before the next full read, 6 h on). /status counts every pass as one, and says the download was blocked
+only when parks are still unread after the last catch-up, which the club's morning check reports.
 
 Environment: PERMITS_DELAY seconds between requests (default 3); HOME_HOLDERS as pending.py.
 """
@@ -51,9 +53,11 @@ HEADER = ["Start", "End", "Field", "Sport or Event Type", "Event Name", "Organiz
 AGE = re.compile(r"-\s*(Youth|Adult)\b", re.I)
 STATUS = {}   # the last download, for /status
 COUNTS = ("ok", "empty", "refused", "failed", "skipped")
-# Seconds between the end of the download and the start of its catch-up. On the Mac (pnr-scraper)
-# Parks' block lasted 17-19 minutes after the last request; a catch-up inside it reads nothing.
-CATCHUP_GAP = 20 * 60
+# Seconds before each catch-up: the first after the download ended, the second after the first
+# catch-up ended. On the Mac (pnr-scraper) Parks' block lasted 17-19 minutes after the last request;
+# a catch-up inside it reads nothing, and one refused again waits longer before the last try.
+CATCHUP_GAPS = (20 * 60, 60 * 60)
+CATCHUP_GAP = CATCHUP_GAPS[0]
 
 
 def fetch(code, ua, timeout=30):
@@ -209,32 +213,37 @@ def unread(data_dir, since):
     return _in_order(planner, old, [c for c in want if old["parks"].get(c, "") < since])
 
 
-def catch_up(data_dir, ua, st, delay=None, log=print, sleep=time.sleep, now=None):
+def catch_up(data_dir, ua, st, delay=None, log=print, sleep=time.sleep, now=None, gap=CATCHUP_GAP):
     """Re-read the parks the download `st` did not answer, and fold the result into `st`.
 
-    None when every park answered. Otherwise waits until CATCHUP_GAP after the download ended,
-    reads the rest, and counts both passes as one: ok and empty are the two passes' sum, refused,
-    failed and skipped what is still unread, and `blocked` is true only if a park still is. The
-    first pass's own counts are kept under firstPass, the catch-up's under catchUp."""
+    None when every park answered. Otherwise waits until `gap` seconds after the last pass ended
+    (the download, or the catch-up before this one), reads the rest, and counts every pass as one:
+    ok and empty are the passes' sum, refused, failed and skipped what is still unread, and
+    `blocked` is true only if a park still is. The download's own counts are kept under firstPass,
+    the latest catch-up's under catchUp (`attempt` says which)."""
     if st.get("error") or not st.get("started"):
         return None
-    codes = unread(data_dir, st["started"])
-    if not codes:
+    if not unread(data_dir, st["started"]):
         return None
     now = now or datetime.now(timezone.utc)
-    ended = datetime.fromisoformat(st.get("finished") or st["started"])
-    wait = CATCHUP_GAP - (now - ended).total_seconds()
+    prev = st.get("catchUp") or {}
+    ended = datetime.fromisoformat(prev.get("finished") or st.get("finished") or st["started"])
+    wait = gap - (now - ended).total_seconds()
     if wait > 0:
-        log(f"permits: catch-up of {len(codes)} parks in {wait / 60:.0f} min")
+        log(f"permits: catch-up in {wait / 60:.0f} min")
         sleep(wait)
+    codes = unread(data_dir, st["started"])   # again: a planner.json may have come meanwhile
+    if not codes:
+        return None
     cst = collect(data_dir, ua, delay=delay, log=log, codes=codes)
     first = {k: st.get(k, 0) for k in COUNTS}
-    st.update(firstPass=first,
-              catchUp={k: cst.get(k) for k in ("started", "finished", "parks", *COUNTS, "rows", "answers")},
+    st.setdefault("firstPass", first)
+    st.update(catchUp={k: cst.get(k) for k in ("started", "finished", "parks", *COUNTS, "rows", "answers")},
               parks=first["ok"] + first["empty"] + len(codes),
               ok=first["ok"] + cst["ok"], empty=first["empty"] + cst["empty"],
               refused=cst["refused"], failed=cst["failed"], skipped=cst["skipped"],
               rows=st.get("rows", 0) + cst["rows"], blocked=cst["blocked"])
+    st["catchUp"]["attempt"] = prev.get("attempt", 0) + 1
     STATUS.clear()
     STATUS.update(st)
     log(f"permits: catch-up read {cst['ok'] + cst['empty']} of {len(codes)} parks"
