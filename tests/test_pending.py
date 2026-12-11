@@ -182,7 +182,7 @@ class Pending(unittest.TestCase):
                 return st["catchUp"]
             permits.catch_up = catch_up
 
-            def read(d, log=print):
+            def read(d, log=print, **k):
                 order.append("pending started")
                 self.assertTrue(caught.wait(5), "the catch-up waited for the pending read")
                 order.append("pending finished")
@@ -208,7 +208,7 @@ class Pending(unittest.TestCase):
                 st.update(catchUp={"attempt": len(gaps)}, blocked=True)
                 return st["catchUp"]
             permits.catch_up = catch_up
-            pending.collect = lambda d, log=print: {"ok": True}
+            pending.collect = lambda d, log=print, **k: {"ok": True}
             with tempfile.TemporaryDirectory() as d:
                 st = pending.run_and_record(d, log=lambda *a: None)
             self.assertEqual(gaps, list(permits.CATCHUP_GAPS))
@@ -230,7 +230,7 @@ class Pending(unittest.TestCase):
                 st.update(catchUp={}, blocked=False)
                 return st["catchUp"]
             permits.catch_up = catch_up
-            pending.collect = lambda d, log=print: {"ok": True}
+            pending.collect = lambda d, log=print, **k: {"ok": True}
             with tempfile.TemporaryDirectory() as d:
                 pending.run_and_record(d, log=lambda *a: None)
             self.assertEqual(len(calls), 1)
@@ -246,13 +246,92 @@ class Pending(unittest.TestCase):
             def boom(*a, **k):
                 raise OSError("disk")
             permits.catch_up = boom
-            pending.collect = lambda d, log=print: {"ok": True}
+            pending.collect = lambda d, log=print, **k: {"ok": True}
             with tempfile.TemporaryDirectory() as d:
                 st = pending.run_and_record(d, log=lambda *a: None)
             self.assertTrue(st["ok"])
             self.assertEqual(st["permits"]["catchUpError"], "OSError: disk")
         finally:
             permits.collect, permits.catch_up, pending.collect = saved
+
+    def test_a_refused_read_is_picked_up_again_twice(self):
+        """Parks stopping the map read waits for no scheduled read: RETRY_GAPS later it carries on."""
+        reads, slept = [], []
+        answers = [{"ok": False, "error": "stopped after 900 requests: refused (HTTP 202) on S 2026-12-15", "requests": 900},
+                   {"ok": False, "error": "stopped after 40 requests: refused (HTTP 202) on S 2026-12-22", "requests": 40,
+                    "resumedAfter": "2026-12-14"},
+                   {"ok": True, "requests": 5000, "resumedAfter": "2026-12-21"}]
+        saved = (pending.collect, pending._sleep, pending._next_slot_utc)
+        try:
+            pending.collect = lambda d, log=print, stop_at=None: (reads.append(stop_at), dict(answers[len(reads) - 1]))[1]
+            pending._sleep = slept.append
+            pending._next_slot_utc = lambda: None
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.run_and_record(d, log=lambda *a: None)
+            self.assertEqual(slept, list(pending.RETRY_GAPS))
+            self.assertEqual(len(reads), 3)
+            self.assertTrue(st["ok"])
+            self.assertEqual(st["retry"], 2)
+            self.assertEqual([t["requests"] for t in st["tries"]], [900, 40])
+        finally:
+            pending.collect, pending._sleep, pending._next_slot_utc = saved
+
+    def test_only_a_refused_stop_is_retried(self):
+        for st in ({"ok": True}, {"ok": False, "error": "a run is already going"},
+                   {"ok": False, "error": "handed over to the next scheduled read after 10 requests"},
+                   {"ok": False, "error": "planner.json has no field map ids (sys) yet"}):
+            self.assertFalse(pending.refused_stop(st), st)
+        self.assertTrue(pending.refused_stop({"ok": False, "error": "stopped after 3 requests: refused (HTTP 202) on S x"}))
+
+    def test_no_retry_runs_into_the_next_scheduled_read(self):
+        from datetime import timedelta
+        reads = []
+        saved = (pending.collect, pending._sleep, pending._next_slot_utc)
+        try:
+            pending.collect = lambda d, log=print, stop_at=None: (reads.append(stop_at),
+                                                                  {"ok": False, "error": "stopped after 3 requests: refused"})[1]
+            pending._sleep = lambda s: self.fail("waited for a retry there is no time for")
+            soon = datetime.now(timezone.utc) + timedelta(minutes=15)
+            pending._next_slot_utc = lambda: soon
+            with tempfile.TemporaryDirectory() as d:
+                st = pending.run_and_record(d, log=lambda *a: None)
+            self.assertEqual(len(reads), 1)
+            self.assertEqual(reads[0], soon - timedelta(seconds=pending.HANDOVER))   # the read itself stops in time
+            self.assertNotIn("retry", st)
+        finally:
+            pending.collect, pending._sleep, pending._next_slot_utc = saved
+
+    def test_a_read_hands_over_at_the_next_slot_keeping_its_saved_weeks(self):
+        from datetime import date, timedelta
+        weeks = [date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22)]
+        saved = (pending.targets, pending.fetch)
+        stop = {"at": None}
+
+        def fetch(sysid, w, timeout=30):
+            if w == weeks[1]:   # the clock reaches the handover during week two
+                stop["at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+            return 200, '{"availability":{}}'
+        pending.targets = lambda d: (["S", "T"], list(weeks))
+        pending.fetch = fetch
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                st =pending.collect(d, delay=0, log=lambda *a: None, stop_at=_Deadline(stop))
+                self.assertFalse(st["ok"])
+                self.assertTrue(st["handedOver"])
+                self.assertFalse(pending.refused_stop(st))
+                self.assertEqual(st["requests"], 3)   # week one whole, then one of week two
+                self.assertEqual(pending._unfinished(d), "2026-12-14")   # the next read carries on after week one
+        finally:
+            pending.targets, pending.fetch = saved
+
+
+class _Deadline:
+    """A stop_at that arrives when the test says so: `now >= stop_at` asks it."""
+    def __init__(self, box):
+        self.box = box
+
+    def __le__(self, now):
+        return self.box["at"] is not None and self.box["at"] <= now
 
 
 if __name__ == "__main__":

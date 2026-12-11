@@ -36,7 +36,11 @@ home organisation's pending requests from Parks' public map, the same source as 
 Parks names no holder on a request still "Submitted", only its number: the page recognises the
 home organisation's own by number, from its list of requests. `homeThrough` is the last date read
 since slots carry these two fields; past it the page falls back to its own list of requests.
-A run that Parks refuses three times in a row stops and keeps the previous pending.json.
+A run that Parks refuses three times in a row stops and keeps the previous pending.json, with the
+weeks it had already saved. RETRY_GAPS after it stopped it picks up from the week after the last one
+saved, twice at most (Orlando, 2026-12-10: finish the job well before the next read). No read, first
+or retried, runs into the next scheduled one: HANDOVER before it, it stops where it is, and the
+scheduled read carries on from there.
 
 Environment
   PENDING_TIMES     comma-separated HH:MM, New York time (default 05:00,11:00,17:00,23:00: every six hours
@@ -60,6 +64,9 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
 SLOT = 1800
 MAX_WEEKS = 40   # through the end of the next Parks season: up to 39 weeks
 LOCK = threading.Lock()
+RETRY_GAPS = (20 * 60, 60 * 60)   # before each retry of a refused read, as permits.CATCHUP_GAPS
+HANDOVER = 2 * 60                 # a read stops this long before the next scheduled one
+_sleep = time.sleep               # tests replace it
 
 
 def eastern_offset(utc):
@@ -286,8 +293,9 @@ def _unfinished(data_dir):
     return ""
 
 
-def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
-    """One run. Returns its status dict; writes pending.json only for a whole, unrefused run."""
+def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print, stop_at=None):
+    """One run. Returns its status dict; writes pending.json only for a whole, unrefused run.
+    `stop_at` (UTC): stop there, as a refusal does, keeping the weeks saved so far."""
     if not LOCK.acquire(blocking=False):
         return {"ok": False, "error": "a run is already going"}
     try:
@@ -344,6 +352,9 @@ def collect(data_dir, limit=0, weeks_limit=0, delay=None, save=True, log=print):
 
         def one(sysid, w, attempt):
             """Read one field-week. Returns an error string when the run must stop."""
+            if stop_at is not None and datetime.now(timezone.utc) >= stop_at:
+                st["handedOver"] = True
+                return f"handed over to the next scheduled read after {st['requests']} requests"
             fetched = time.time()
             status, body = fetch(sysid, w)
             st["requests"] += 1
@@ -493,7 +504,10 @@ def _run_and_record(data_dir, log):
     if pst is not None and not pst.get("error"):
         catch = threading.Thread(target=_catch_up, args=(data_dir, pst, log), name="permits-catch-up", daemon=True)
         catch.start()
-    st = collect(data_dir, log=log)
+    stop_at = _next_slot_utc()
+    stop_at = stop_at - timedelta(seconds=HANDOVER) if stop_at else None
+    st = collect(data_dir, log=log, stop_at=stop_at)
+    st = _retry(data_dir, st, stop_at, log)
     if catch is not None:
         catch.join()
     if st.get("error") != "a run is already going":
@@ -501,6 +515,49 @@ def _run_and_record(data_dir, log):
             st["permits"] = pst
         _record(data_dir, st)
     return st
+
+
+def refused_stop(st):
+    """A read Parks stopped part-way (three refusals, or too many failures): worth a retry."""
+    return not st.get("ok") and str(st.get("error", "")).startswith("stopped after")
+
+
+def _retry(data_dir, st, stop_at, log):
+    """Up to len(RETRY_GAPS) retries of a read Parks stopped, each RETRY_GAPS after the last one
+    stopped, picking up after the last week saved (collect's resume). None starts when its wait
+    would reach `stop_at`, the next scheduled read, which carries on instead. Returns the last
+    read's status; the ones before it are kept under `tries`."""
+    tries = []
+    for n, gap in enumerate(RETRY_GAPS, 1):
+        if not refused_stop(st):
+            break
+        if stop_at is not None and datetime.now(timezone.utc) + timedelta(seconds=gap) >= stop_at:
+            log("pending: no time for a retry before the next read, which carries on")
+            break
+        log(f"pending: {st['error']}; retry {n} in {gap / 60:.0f} min")
+        _sleep(gap)
+        tries.append({k: st.get(k) for k in ("started", "requests", "failures", "error", "resumedAfter") if st.get(k) is not None})
+        st = collect(data_dir, log=log, stop_at=stop_at)
+        st["retry"] = n
+    if tries:
+        st["tries"] = tries
+    return st
+
+
+def _next_slot_utc():
+    """When the next scheduled read starts (UTC), or None with the timer off."""
+    times = _times()
+    if not times:
+        return None
+    now = ny_now()
+    return datetime.now(timezone.utc) + (next_run(now, times) - now)
+
+
+def _times():
+    spec = os.environ.get("PENDING_TIMES", "05:00,11:00,17:00,23:00").strip()
+    if spec.lower() in ("off", "0", "no", ""):
+        return []
+    return [t.strip() for t in spec.split(",") if t.strip()]
 
 
 def _catch_up(data_dir, pst, log):
@@ -544,11 +601,10 @@ def next_run(now, times):
 
 
 def start_timer(data_dir, log=print):
-    spec = os.environ.get("PENDING_TIMES", "05:00,11:00,17:00,23:00").strip()
-    if spec.lower() in ("off", "0", "no", ""):
+    times = _times()
+    if not times:
         log("pending: timer off")
         return
-    times = [t.strip() for t in spec.split(",") if t.strip()]
 
     def loop():
         # A fresh deploy with no recent read does one soon, so a restart never leaves the page bare.
